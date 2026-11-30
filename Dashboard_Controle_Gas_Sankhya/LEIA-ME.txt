@@ -1,0 +1,31 @@
+DASHBOARD CONTROLE DE GÁS - SANKHYA HTML5
+
+Conteúdo:
+- Dashboard_Controle_Gas.jsp: componente HTML5 com filtros de ano/mês, KPIs, gráficos SVG e grade diária.
+- css/mainCSS.css: reservado para estilos externos, caso deseje separar o CSS.
+
+PUBLICAÇÃO
+1. Faça backup do componente HTML5 atual antes de substituir arquivos.
+2. Publique o JSP como ponto de entrada do componente no ambiente Sankhya.
+3. Confirme que o usuário de execução possui acesso de leitura a TGFEST, TGFESE e AD_CTROLGAS.
+4. Teste primeiro um mês com leituras conhecidas e compare os valores com a consulta original.
+
+PARÂMETROS
+- O ano inicia no ano corrente e permite selecionar até os sete anos anteriores (limitado a 2020).
+- Mês = Todos consulta o ano até a data atual (anos anteriores consultam o ano completo); mês específico consulta somente o mês, limitado à data atual.
+- Empresa = 1 e produto = 1012, conforme a consulta fornecida.
+- Fator do medidor analógico = 40,18, conforme a consulta fornecida.
+
+OBSERVAÇÕES TÉCNICAS
+- O componente usa executeQuery(SQL, [{value, type:'D'}], sucesso, erro), conforme o JSP-modelo.
+- Os gráficos são SVG nativos, sem dependência de CDN ou Chart.js.
+- A consulta foi reorganizada para agregar movimentos por dia e calcular o acumulado futuro por janela analítica.
+- A leitura de referência de fim de semana considera sábado -> sexta e domingo -> sexta.
+- Antes da produção, valide a unicidade de AD_CTROLGAS.DTLEITURA. Se houver mais de um registro por data, defina a regra de seleção desejada.
+
+
+ATUALIZAÇÃO DE AUDITORIA (VERSÃO AUDITORIA)
+- O detalhamento diário agora exibe código e nome do usuário de inclusão, data/hora da inclusão, código e nome do usuário da última alteração e data/hora da alteração.
+- Os nomes são obtidos por LEFT JOIN com TSIUSU, usando CODUSU e CODUSO_ALT da AD_CTROLGAS.
+- Quando não houver registro de leitura para o dia, os campos de auditoria ficam vazios (—).
+- A tabela possui rolagem horizontal para acomodar as seis novas colunas.

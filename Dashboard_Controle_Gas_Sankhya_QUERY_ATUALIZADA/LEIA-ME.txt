@@ -1,0 +1,15 @@
+DASHBOARD - CONTROLE E CONSUMO DE GÁS
+
+Arquivos: Dashboard_Controle_Gas.jsp e css/mainCSS.css.
+
+A consulta foi atualizada com a SQL fornecida, preservando os filtros de ano e mês do componente por meio de dois parâmetros de data (início e fim).
+
+Regras aplicadas:
+- Empresa 1 e produto 1012.
+- Estoque atual pela TGFFEST e movimentações pela TGF ESE.
+- Referência de leitura no dia útil anterior para sábado e domingo.
+- Medidor analógico = (tanque 656 + tanque 657) x 40,18.
+- Exibição apenas de registros em que tanque_656 + tanque_657 + total_tanque + medidor_analogico > 0.
+- Auditoria de inclusão e alteração exibida no detalhamento e exportação CSV.
+
+Observação: a consulta não carrega automaticamente a última leitura válida nos dias sem leitura; ela segue a junção exata da SQL fornecida (DTLEITURA = dia/data_referencia). Homologue no ambiente de testes Sankhya/Oracle 19c antes de publicar.
