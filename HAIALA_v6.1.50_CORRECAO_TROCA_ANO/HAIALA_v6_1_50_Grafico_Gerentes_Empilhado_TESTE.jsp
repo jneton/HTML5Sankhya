@@ -7774,7 +7774,7 @@ body.haiala-v609-carteira #acClientSecondRow{display:none!important}
 </c:otherwise>
 </c:choose>
 </div></section><div id="v511Exception" role="status" aria-live="polite"></div><details class="tax-compact" id="taxReferencePanel">
-<summary><span class="tax-summary">Composição financeira e tributária <span class="tax-pill" id="taxSourcePill">Aguardando dados</span></span><small id="taxScope">Acompanhando os filtros comerciais disponíveis</small></summary>
+<summary><span class="tax-summary">Composição financeira <span class="tax-pill" id="taxSourcePill">Aguardando dados</span></span><small id="taxScope">Acompanhando os filtros comerciais disponíveis</small></summary>
 <div class="tax-content" id="taxContent">
 <p class="tax-notice">Calculando a composição para o período selecionado.</p>
 </div>
@@ -9444,7 +9444,7 @@ function renderTaxComposition(){
  if(state.page==='CL-02'){
   if(!clSelected){
    source.textContent='SELECIONE UM CLIENTE';
-   content.innerHTML='<p class="tax-notice">Selecione um cliente para visualizar sua composição financeira e tributária real.</p>';
+   content.innerHTML='<p class="tax-notice">Selecione um cliente para visualizar sua composição financeira real.</p>';
    return;
   }
   if(!Q46_VALID || state.profile!=='director'){
