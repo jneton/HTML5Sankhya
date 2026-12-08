@@ -1,0 +1,41 @@
+DASHBOARD ORDENS DE CARGA - CORREÇÃO DO ENVIO DOS FILTROS
+
+Esta versão preserva a abertura inicial com todas as OCs ativas e as duas situações (Aberto e Concluída) marcadas.
+
+Correção aplicada:
+- O formulário de filtros agora envia os dados por POST, em vez de GET.
+- As seleções múltiplas são consolidadas no navegador em dois campos CSV (ocCsv e sitCsv).
+- O JSP valida os códigos recebidos antes de montar os filtros SQL.
+- Os nomes dos checkboxes foram separados dos nomes dos campos enviados ao servidor, evitando parâmetros repetidos na URL do Gadget.
+- A consulta principal e o layout da grade foram preservados.
+
+INSTALAÇÃO / TESTE
+1. Faça backup da versão atualmente instalada.
+2. Instale os arquivos deste ZIP somente no ambiente TESTE, mantendo a estrutura de pastas.
+3. Abra o Gadget: a primeira carga deve continuar exibindo todas as OCs ativas.
+4. Abra Filtros da consulta, desmarque algumas OCs e/ou uma situação e clique em Aplicar filtros.
+5. Confirme se a grade é atualizada e se o resumo no topo reflete a seleção.
+
+OBSERVAÇÃO
+Não foi possível executar o JSP dentro do servidor Sankhya/Tomcat deste ambiente. A alteração elimina a submissão GET com parâmetros repetidos, uma causa provável de conflito no contexto do Gadget, mas o teste final deve ser feito no ambiente TESTE. Se persistir erro, será necessário o stack trace do servidor no horário da aplicação.
+
+
+AJUSTE VISUAL - COLUNAS Pxx_NUNOTA
+- As colunas P01_NUNOTA até P20_NUNOTA foram ocultadas da grade HTML.
+- Os campos continuam na consulta SQL e nos CTEs; não foram removidos nem alterados.
+- As colunas de Ordem de Carga e demais informações permanecem visíveis.
+
+
+AJUSTE DE COLUNAS E FORMATAÇÃO BRASILEIRA
+- A grade foi reorganizada conforme a sequência solicitada: dados do produto, estoques, diferenças, situação, valores e, por fim, OCA/QTD/FRT/MT3 por ordem de carga.
+- As colunas P01_NUNOTA até P20_NUNOTA continuam fora da grade; o texto consolidado Ped Com OBS permanece disponível.
+- Os títulos da grade agora são amigáveis (ex.: CodGrupo, Desc Grupo, Vlr.Item, Est.Defeito).
+- Valores quantitativos e financeiros são apresentados no padrão pt-BR, com ponto para milhar e vírgula para decimais. Códigos e números identificadores permanecem sem separador de milhar.
+- Para manter consistência entre as 30 ordens, cada bloco segue OCA_nn, QTD_nn, FRT_nn e MT3_nn.
+
+
+AJUSTE DE COMPATIBILIDADE JSP - FORMATAÇÃO PT-BR
+- A formatação numérica foi transferida para JavaScript (Intl.NumberFormat), executada após a renderização da tabela.
+- Foram removidas as dependências adicionais das taglibs JSTL fmt e functions; permanece somente a taglib core_rt já utilizada pelo componente.
+- A intenção é evitar erro HTTP 500 na tradução/compilação JSP em ambientes Sankhya que não disponibilizam essas taglibs adicionais.
+- Os números permanecem com formatação pt-BR no navegador; códigos/identificadores continuam sem formatação numérica.

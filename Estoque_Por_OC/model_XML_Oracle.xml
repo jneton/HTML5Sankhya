@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gadget>
+  <level id="lvl_ordens_carga" description="Ordens de Carga">
+    <container orientacao="V" tamanhoRelativo="100">
+      <container orientacao="V" tamanhoRelativo="100">
+        <html5component id="html5_ordens_carga" entryPoint="dashboard_ordens_carga.jsp"/>
+      </container>
+    </container>
+  </level>
+</gadget>
