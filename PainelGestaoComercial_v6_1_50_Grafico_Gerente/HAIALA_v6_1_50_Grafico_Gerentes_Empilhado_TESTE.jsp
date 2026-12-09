@@ -451,47 +451,55 @@ cabecalhos_filtrados AS
      AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
      AND cab.statusnota IN ('A', 'P', 'L')),
 itens_agregados AS
- (SELECT ite.nunota,
-         CASE
-            WHEN SUM(ite.qtdconferida) > 0 THEN
-             SUM(ite.qtdentregue)
-            ELSE
-             SUM(ite.qtdneg)
-         END qtd,
-         CASE
-            WHEN SUM(ite.qtdconferida) > 0 THEN
-             (SUM(nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)) / SUM(ite.qtdneg)) *
-             SUM(ite.qtdentregue)
-            ELSE
-             SUM(nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0))
-         END AS vlc,
-         CASE
-            WHEN SUM(ite.qtdconferida) > 0 THEN
-             (SUM(nvl(ite.vlrsubst, 0)) / SUM(ite.qtdneg)) * SUM(ite.qtdentregue)
-            ELSE
-             SUM(nvl(ite.vlrsubst, 0))
-         END AS st,
-         CASE
-            WHEN SUM(ite.qtdconferida) > 0 THEN
-             (SUM(nvl(ite.vlricms, 0)) / SUM(ite.qtdneg)) * SUM(ite.qtdentregue)
-            ELSE
-             SUM(nvl(ite.vlricms, 0))
-         END AS icms,
-         CASE
-            WHEN SUM(ite.qtdconferida) > 0 THEN
-             (SUM(nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0)) / SUM(ite.qtdneg)) * SUM(ite.qtdentregue)
-            ELSE
-             SUM(nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0))
-         END AS descontos
-    FROM cabecalhos_filtrados cab
-   INNER JOIN sankhya.tgfite ite
-      ON ite.nunota = cab.nunota
-   INNER JOIN sankhya.tgfpro pro
-      ON pro.codprod = ite.codprod
-   INNER JOIN grupos_elegiveis gr
-      ON gr.codgrupoprod = pro.codgrupoprod
-   GROUP BY ite.nunota,
-            ite.pendente),
+ (SELECT nunota,
+         SUM(vlc) AS vlc,
+         SUM(st) AS st,
+         SUM(icms) AS icms,
+         SUM(descontos) AS descontos
+    FROM (SELECT ite.nunota,
+                 ite.codprod,
+                 CASE
+                    WHEN SUM(ite.qtdconferida) > 0 THEN
+                     SUM(ite.qtdentregue)
+                    ELSE
+                     SUM(ite.qtdneg)
+                 END qtd,
+                 CASE
+                    WHEN SUM(ite.qtdconferida) > 0 THEN
+                     (SUM(nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)) / SUM(ite.qtdneg)) *
+                     SUM(ite.qtdentregue)
+                    ELSE
+                     SUM(nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0))
+                 END AS vlc,
+                 CASE
+                    WHEN SUM(ite.qtdconferida) > 0 THEN
+                     (SUM(nvl(ite.vlrsubst, 0)) / SUM(ite.qtdneg)) * SUM(ite.qtdentregue)
+                    ELSE
+                     SUM(nvl(ite.vlrsubst, 0))
+                 END AS st,
+                 CASE
+                    WHEN SUM(ite.qtdconferida) > 0 THEN
+                     (SUM(nvl(ite.vlricms, 0)) / SUM(ite.qtdneg)) * SUM(ite.qtdentregue)
+                    ELSE
+                     SUM(nvl(ite.vlricms, 0))
+                 END AS icms,
+                 CASE
+                    WHEN SUM(ite.qtdconferida) > 0 THEN
+                     (SUM(nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0)) / SUM(ite.qtdneg)) * SUM(ite.qtdentregue)
+                    ELSE
+                     SUM(nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0))
+                 END AS descontos
+            FROM cabecalhos_filtrados cab
+           INNER JOIN sankhya.tgfite ite
+              ON ite.nunota = cab.nunota
+           INNER JOIN sankhya.tgfpro pro
+              ON pro.codprod = ite.codprod
+           INNER JOIN grupos_elegiveis gr
+              ON gr.codgrupoprod = pro.codgrupoprod
+           GROUP BY ite.nunota,
+                    ite.codprod,
+                    ite.pendente)
+   GROUP BY nunota),
 consolidacao_diaria AS
  (SELECT trunc(cab.dtneg) AS dia,
          cab.codtipoper AS operacao,
@@ -704,8 +712,8 @@ SELECT cab.nunota AS pedido_id,
 <c:catch var="haialaFalhaQ618Informativo">
 <snk:query var="haialaQ618Informativo">
 WITH parametros AS
- (SELECT DATE '${haialaAno}-01-01' AS data_inicio,
-         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_fim
+ (SELECT DATE '&haialaAno-01-01' AS data_inicio,
+         least(trunc(SYSDATE) + 1, DATE '&haialaAnoSeguinte-01-01') AS data_fim
     FROM dual),
 grupos_elegiveis AS
  (SELECT grupo.codgrupoprod
@@ -773,15 +781,60 @@ documentos_filtrados AS
          nvl(cab.codparc, -1) AS cliente,
          ite.codprod AS sku,
          nvl(TRIM(pro.ad_tipologia), '(SEM TIPOLOGIA)') AS tipologia,
-         nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0) * case when cab.tipmov = 'D' then -1 else 1 end AS vlc_item,
-         nvl(ite.vlrsubst, 0)                                              * case when cab.tipmov = 'D' then -1 else 1 end AS st_item,
-         nvl(ite.qtdneg, 0)                                                * case when cab.tipmov = 'D' then -1 else 1 end AS qtd_dev,
-         nvl(fisc.icms_dev, 0)                                             * case when cab.tipmov = 'D' then -1 else 1 end AS icms_dev,
-         nvl(fisc.pis_dev, 0)                                              * case when cab.tipmov = 'D' then -1 else 1 end AS pis_dev,
-         nvl(fisc.cofins_dev, 0)                                           * case when cab.tipmov = 'D' then -1 else 1 end AS cofins_dev,
-         nvl(fisc.lin_icms, 0)                                             * case when cab.tipmov = 'D' then -1 else 1 end AS lin_icms,
-         nvl(fisc.lin_pis, 0)                                              * case when cab.tipmov = 'D' then -1 else 1 end AS lin_pis,
-         nvl(fisc.lin_cofins, 0)                                           * case when cab.tipmov = 'D' then -1 else 1 end AS lin_cofins
+         (nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)) * CASE
+            WHEN cab.tipmov = 'D' THEN
+             -1
+            ELSE
+             1
+         END AS vlc_item,
+         nvl(ite.vlrsubst, 0) * CASE
+            WHEN cab.tipmov = 'D' THEN
+             -1
+            ELSE
+             1
+         END AS st_item,
+         nvl(ite.qtdneg, 0) * CASE
+            WHEN cab.tipmov = 'D' THEN
+             -1
+            ELSE
+             1
+         END AS qtd_dev,
+         nvl(fisc.icms_dev, 0) * CASE
+            WHEN cab.tipmov = 'D' THEN
+             -1
+            ELSE
+             1
+         END AS icms_dev,
+         nvl(fisc.pis_dev, 0) * CASE
+            WHEN cab.tipmov = 'D' THEN
+             -1
+            ELSE
+             1
+         END AS pis_dev,
+         nvl(fisc.cofins_dev, 0) * CASE
+            WHEN cab.tipmov = 'D' THEN
+             -1
+            ELSE
+             1
+         END AS cofins_dev,
+         nvl(fisc.lin_icms, 0) * CASE
+            WHEN cab.tipmov = 'D' THEN
+             -1
+            ELSE
+             1
+         END AS lin_icms,
+         nvl(fisc.lin_pis, 0) * CASE
+            WHEN cab.tipmov = 'D' THEN
+             -1
+            ELSE
+             1
+         END AS lin_pis,
+         nvl(fisc.lin_cofins, 0) * CASE
+            WHEN cab.tipmov = 'D' THEN
+             -1
+            ELSE
+             1
+         END AS lin_cofins
     FROM sankhya.tgfcab cab
    INNER JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
@@ -1315,8 +1368,8 @@ SELECT to_char(trunc(nf.dtneg), 'YYYY-MM-DD') AS dia,
 <c:catch var="haialaFalhaQ471">
 <snk:query var="haialaQ471">
 WITH parametros AS
- (SELECT DATE '&haialaAno-01-01' AS data_inicio,
-         least(trunc(SYSDATE) + 1, DATE '&haialaAnoSeguinte-01-01') AS data_fim
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicio,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_fim
     FROM dual),
 grupos_incluidos AS
  (SELECT grupo.codgrupoprod
@@ -1458,49 +1511,55 @@ SELECT venda.pedido_id,
 <% try { out.flush(); response.flushBuffer(); } catch (Exception haialaProgressFlushIgnored) { } %>
 <c:catch var="haialaFalhaQ539T01">
 <snk:query var="haialaQ539T01">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-01-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-02-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicial,
+         DATE '${haialaAno}-02-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -1509,64 +1568,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -1578,7 +1635,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -1589,9 +1646,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -1603,34 +1683,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -1638,48 +1722,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -1690,7 +1791,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -1700,71 +1801,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-01-01'
- AND cab.dtneg < DATE '${haialaAno}-02-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -1775,7 +1882,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -1786,7 +1893,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -1797,25 +1904,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -1832,24 +1939,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -1872,19 +1979,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -1892,74 +2001,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(12,"MC da competência 01");</script>
@@ -1967,49 +2114,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T02">
 <snk:query var="haialaQ539T02">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-02-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-03-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-02-01' AS data_inicial,
+         DATE '${haialaAno}-03-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -2018,64 +2171,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -2087,7 +2238,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -2098,9 +2249,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -2112,34 +2286,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -2147,48 +2325,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -2199,7 +2394,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -2209,71 +2404,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-02-01'
- AND cab.dtneg < DATE '${haialaAno}-03-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -2284,7 +2485,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -2295,7 +2496,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -2306,25 +2507,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -2341,24 +2542,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -2381,19 +2582,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -2401,74 +2604,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(13,"MC da competência 02");</script>
@@ -2476,49 +2717,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T03">
 <snk:query var="haialaQ539T03">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-03-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-04-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-03-01' AS data_inicial,
+         DATE '${haialaAno}-04-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -2527,64 +2774,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -2596,7 +2841,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -2607,9 +2852,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -2621,34 +2889,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -2656,48 +2928,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -2708,7 +2997,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -2718,71 +3007,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-03-01'
- AND cab.dtneg < DATE '${haialaAno}-04-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -2793,7 +3088,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -2804,7 +3099,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -2815,25 +3110,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -2850,24 +3145,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -2890,19 +3185,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -2910,74 +3207,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(14,"MC da competência 03");</script>
@@ -2985,49 +3320,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T04">
 <snk:query var="haialaQ539T04">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-04-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-05-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-04-01' AS data_inicial,
+         DATE '${haialaAno}-05-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -3036,64 +3377,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -3105,7 +3444,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -3116,9 +3455,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -3130,34 +3492,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -3165,48 +3531,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -3217,7 +3600,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -3227,71 +3610,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-04-01'
- AND cab.dtneg < DATE '${haialaAno}-05-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -3302,7 +3691,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -3313,7 +3702,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -3324,25 +3713,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -3359,24 +3748,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -3399,19 +3788,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -3419,74 +3810,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(15,"MC da competência 04");</script>
@@ -3494,49 +3923,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T05">
 <snk:query var="haialaQ539T05">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-05-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-06-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-05-01' AS data_inicial,
+         DATE '${haialaAno}-06-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -3545,64 +3980,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -3614,7 +4047,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -3625,9 +4058,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -3639,34 +4095,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -3674,48 +4134,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -3726,7 +4203,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -3736,71 +4213,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-05-01'
- AND cab.dtneg < DATE '${haialaAno}-06-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -3811,7 +4294,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -3822,7 +4305,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -3833,25 +4316,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -3868,24 +4351,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -3908,19 +4391,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -3928,74 +4413,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(16,"MC da competência 05");</script>
@@ -4003,49 +4526,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T06">
 <snk:query var="haialaQ539T06">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-06-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-07-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-06-01' AS data_inicial,
+         DATE '${haialaAno}-07-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -4054,64 +4583,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -4123,7 +4650,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -4134,9 +4661,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -4148,34 +4698,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -4183,48 +4737,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -4235,7 +4806,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -4245,71 +4816,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-06-01'
- AND cab.dtneg < DATE '${haialaAno}-07-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -4320,7 +4897,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -4331,7 +4908,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -4342,25 +4919,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -4377,24 +4954,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -4417,19 +4994,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -4437,74 +5016,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(17,"MC da competência 06");</script>
@@ -4512,49 +5129,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T07">
 <snk:query var="haialaQ539T07">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-07-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-08-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-07-01' AS data_inicial,
+         DATE '${haialaAno}-08-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -4563,64 +5186,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -4632,7 +5253,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -4643,9 +5264,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -4657,34 +5301,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -4692,48 +5340,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -4744,7 +5409,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -4754,71 +5419,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-07-01'
- AND cab.dtneg < DATE '${haialaAno}-08-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -4829,7 +5500,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -4840,7 +5511,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -4851,25 +5522,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -4886,24 +5557,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -4926,19 +5597,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -4946,74 +5619,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(18,"MC da competência 07");</script>
@@ -5021,49 +5732,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T08">
 <snk:query var="haialaQ539T08">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-08-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-09-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-08-01' AS data_inicial,
+         DATE '${haialaAno}-09-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -5072,64 +5789,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -5141,7 +5856,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -5152,9 +5867,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -5166,34 +5904,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -5201,48 +5943,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -5253,7 +6012,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -5263,71 +6022,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-08-01'
- AND cab.dtneg < DATE '${haialaAno}-09-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -5338,7 +6103,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -5349,7 +6114,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -5360,25 +6125,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -5395,24 +6160,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -5435,19 +6200,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -5455,74 +6222,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(19,"MC da competência 08");</script>
@@ -5530,49 +6335,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T09">
 <snk:query var="haialaQ539T09">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-09-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-10-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-09-01' AS data_inicial,
+         DATE '${haialaAno}-10-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -5581,64 +6392,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -5650,7 +6459,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -5661,9 +6470,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -5675,34 +6507,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -5710,48 +6546,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -5762,7 +6615,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -5772,71 +6625,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-09-01'
- AND cab.dtneg < DATE '${haialaAno}-10-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -5847,7 +6706,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -5858,7 +6717,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -5869,25 +6728,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -5904,24 +6763,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -5944,19 +6803,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -5964,74 +6825,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(20,"MC da competência 09");</script>
@@ -6039,49 +6938,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T10">
 <snk:query var="haialaQ539T10">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-10-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-11-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-10-01' AS data_inicial,
+         DATE '${haialaAno}-11-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -6090,64 +6995,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -6159,7 +7062,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -6170,9 +7073,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -6184,34 +7110,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -6219,48 +7149,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -6271,7 +7218,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -6281,71 +7228,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-10-01'
- AND cab.dtneg < DATE '${haialaAno}-11-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -6356,7 +7309,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -6367,7 +7320,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -6378,25 +7331,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -6413,24 +7366,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -6453,19 +7406,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -6473,74 +7428,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(21,"MC da competência 10");</script>
@@ -6548,49 +7541,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T11">
 <snk:query var="haialaQ539T11">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-11-01' AS data_consulta_inicio,
-         DATE '${haialaAno}-12-01' AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-11-01' AS data_inicial,
+         DATE '${haialaAno}-12-01' AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -6599,64 +7598,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -6668,7 +7665,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -6679,9 +7676,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -6693,34 +7713,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -6728,48 +7752,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -6780,7 +7821,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -6790,71 +7831,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-11-01'
- AND cab.dtneg < DATE '${haialaAno}-12-01'
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -6865,7 +7912,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -6876,7 +7923,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -6887,25 +7934,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -6922,24 +7969,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -6962,19 +8009,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -6982,74 +8031,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(22,"MC da competência 11");</script>
@@ -7057,49 +8144,55 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ539T12">
 <snk:query var="haialaQ539T12">
-WITH
-parametros AS
-(SELECT DATE '${haialaAno}-01-01' AS data_inicial,
-         TRUNC(SYSDATE) AS data_final,
-         DATE '${haialaAno}-12-01' AS data_consulta_inicio,
-         ADD_MONTHS(DATE '${haialaAno}-12-01',1) AS data_consulta_fim
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-12-01' AS data_inicial,
+         ADD_MONTHS(DATE '${haialaAno}-12-01', 1) AS data_final
     FROM dual),
 historico_gerentes AS
-(SELECT h.codger,
+ (SELECT h.codger,
          h.codvend
-    FROM SANKHYA.AD_HISGRVRCA h
+    FROM sankhya.ad_hisgrvrca h
    CROSS JOIN parametros p
    WHERE p.data_inicial BETWEEN h.dtinicial AND h.dtfinal),
+ibs AS
+ (SELECT ibs.pibsuf AS ibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+cbs AS
+ (SELECT cbs.pcbs AS cbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
 variacoes_nota AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.sequencia,
                   v.nunotaorig,
                   v.sequenciaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE EXISTS (
-     SELECT 1 FROM SANKHYA.TGFCAB CB
-     CROSS JOIN parametros P
-     WHERE CB.NUNOTA = v.NUNOTA
-       AND CB.CODEMP = 1
-       AND CB.TIPMOV = 'P'
-       AND CB.STATUSNOTA IN ('A','P','L')
-       AND CB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001,1002,1003,1006,1009,9002,1004)
-       AND CB.DTNEG >= P.data_consulta_inicio
-       AND CB.DTNEG < P.data_consulta_fim
-   )),
+    FROM sankhya.tgfvar v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cb
+           CROSS JOIN parametros p
+           WHERE cb.nunota = v.nunota
+             AND cb.codemp = 1
+             AND cb.tipmov = 'P'
+             AND cb.statusnota IN ('A', 'P', 'L')
+             AND cb.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+             AND cb.dtneg >= p.data_inicial
+             AND cb.dtneg < p.data_final)),
 itens_originais AS
-(SELECT v.nunota,
+ (SELECT v.nunota,
          v.sequencia,
          v.nunotaorig,
          v.sequenciaorig,
          i.nunota        AS nunota_item_origem,
          i.sequencia     AS sequencia_item_origem
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunotaorig
      AND i.sequencia = v.sequenciaorig),
 cabecalhos_originais AS
-(SELECT i.nunota,
+ (SELECT i.nunota,
          i.sequencia,
          i.nunotaorig,
          i.sequenciaorig,
@@ -7108,64 +8201,62 @@ cabecalhos_originais AS
          c.ad_diassemcompra,
          c.ad_dtultimacompra
     FROM itens_originais i
-    LEFT JOIN SANKHYA.TGFCAB c
+    LEFT JOIN sankhya.tgfcab c
       ON c.nunota = i.nunota_item_origem),
 comissoes_originais AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig,
                   v.sequencia,
                   v.sequenciaorig,
                   i.codprod,
                   i.perccom AS perccomf
     FROM variacoes_nota v
-    LEFT JOIN SANKHYA.TGFITE i
+    LEFT JOIN sankhya.tgfite i
       ON i.nunota = v.nunota
      AND i.sequencia = v.sequencia),
 variacoes_anteriores AS
-(SELECT DISTINCT v.nunota,
+ (SELECT DISTINCT v.nunota,
                   v.nunotaorig
-    FROM SANKHYA.TGFVAR v
-   WHERE v.NUNOTA IN (
-     SELECT DISTINCT vn.NUNOTAORIG
-     FROM variacoes_nota vn
-     WHERE vn.NUNOTAORIG IS NOT NULL
-   )),
+    FROM sankhya.tgfvar v
+   WHERE v.nunota IN (SELECT vn.nunotaorig FROM variacoes_nota vn WHERE vn.nunotaorig IS NOT NULL)),
 precos_originais AS
-(SELECT DISTINCT i.nunota,
+ (SELECT DISTINCT i.nunota,
                   t.nutab
-    FROM SANKHYA.TGFITE i
-   INNER JOIN SANKHYA.TGFTAB t
+    FROM sankhya.tgfite i
+   INNER JOIN sankhya.tgftab t
       ON t.nutab = i.nutab),
+itens_prazo_medio AS
+ (SELECT cab.nunota,
+         cab.codtipvenda,
+         SUM(ite.ad_vlrliq) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    LEFT JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   CROSS JOIN parametros p
+   WHERE cab.tipmov = 'P'
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final
+     AND cab.codtipoper > 999
+     AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
+   GROUP BY cab.nunota,
+            cab.codtipvenda),
 valores_prazo_medio AS
-(SELECT c.nunota,
-         c.codtipvenda,
-         coalesce(SUM((c.vlrliq * pg.percentual / 100) * CASE
+ (SELECT i.nunota,
+         i.codtipvenda,
+         coalesce(SUM((i.valor_liquido * pg.percentual / 100) * CASE
                          WHEN pg.prazo = 0 THEN
                           1
                          ELSE
                           pg.prazo
                       END), 0) AS dividendo,
-         coalesce(SUM(c.vlrliq * pg.percentual / 100), 0) AS divisor
-    FROM (SELECT cab.nunota,
-                 cab.codtipvenda,
-                 SUM(ite.ad_vlrliq) AS vlrliq
-            FROM SANKHYA.TGFCAB cab
-            LEFT JOIN SANKHYA.TGFITE ite
-              ON ite.nunota = cab.nunota
-           CROSS JOIN parametros p
-           WHERE cab.tipmov = 'P'
-             AND cab.dtneg >= p.data_consulta_inicio
-             AND cab.dtneg < p.data_consulta_fim
-             AND cab.codtipoper > 999
-             AND cab.codtipoper NOT IN (1002, 1003, 9002, 1006, 1009)
-           GROUP BY cab.nunota,
-                    cab.codtipvenda) c
-    LEFT JOIN SANKHYA.TGFPPG pg
-      ON pg.codtipvenda = c.codtipvenda
-   GROUP BY c.nunota,
-            c.codtipvenda),
+         coalesce(SUM(i.valor_liquido * pg.percentual / 100), 0) AS divisor
+    FROM itens_prazo_medio i
+    LEFT JOIN sankhya.tgfppg pg
+      ON pg.codtipvenda = i.codtipvenda
+   GROUP BY i.nunota,
+            i.codtipvenda),
 base_vendas AS
-(SELECT ger.codvend AS codgrv,
+ (SELECT ger.codvend AS codgrv,
          cab.codvend AS codrca,
          item.nutab,
          coalesce(cab_orig.codusuinc, 0) AS codusuincped,
@@ -7177,7 +8268,7 @@ base_vendas AS
          cab.codtipoper,
          top.descroper AS desctipoper,
          cab.nunota,
-         item.sequencia AS sequencia,
+         item.sequencia,
          cab.dtneg,
          coalesce(cab.ad_diassemcompra, cab_orig.ad_diassemcompra) AS ad_diassemcompra,
          coalesce(cab.ad_dtultimacompra, cab_orig.ad_dtultimacompra) AS ad_dtultimacompra,
@@ -7188,9 +8279,32 @@ base_vendas AS
          item.aliqicms,
          item.qtdneg,
          item.qtdentregue,
+         item.qtdconferida,
          item.pendente,
-         item.ad_vlrliq,
-         item.vlricms,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END AS ad_vlrliq,
+         CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.vlricms / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.vlricms
+         END AS vlricms,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * ibs.ibs / 100) AS vlribs,
+         ((CASE
+            WHEN item.qtdconferida > 0 THEN
+             (item.ad_vlrliq / item.qtdneg) * item.qtdentregue
+            ELSE
+             item.ad_vlrliq
+         END) * cbs.cbs / 100) AS vlrcbs,
          item.perccom,
          item.nupromocao,
          CASE
@@ -7202,34 +8316,38 @@ base_vendas AS
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percom,
          CASE
             WHEN item.nupromocao IS NOT NULL THEN
              vend.comvenda
+            WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
+             coalesce(com_orig.perccomf, item.perccom)
             ELSE
-             CASE
-                WHEN coalesce(com_orig.perccomf, item.perccom) <> 0 THEN
-                 coalesce(com_orig.perccomf, item.perccom)
-                ELSE
-                 vend.comvenda
-             END
+             vend.comvenda
          END AS percentual_comissao,
-         NVL(item.qtdneg, 0) AS qtd_considerada,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_considerada,
          CASE
             WHEN cab.codtipoper IN (1200, 1201, 1202, 1209, 9200) THEN
              -1
             ELSE
              1
          END AS fator_operacao,
-         item.ad_vlrliq / NULLIF(item.qtdneg, 0) AS vlr_unitario_calculado,
-         coalesce(item.qtdneg, 0) AS qtd_negociada,
+         item.ad_vlrliq / nullif(item.qtdneg, 0) AS vlr_unitario_calculado,
+         coalesce(CASE
+                     WHEN item.qtdconferida > 0 THEN
+                      item.qtdentregue
+                     ELSE
+                      item.qtdneg
+                  END, 0) AS qtd_negociada,
          coalesce(preco.vlrvenda, 0) AS preco_tabela,
          CASE
             WHEN coalesce(preco.ad_vlrfrete, 0) = 0 THEN
@@ -7237,48 +8355,65 @@ base_vendas AS
             ELSE
              preco.ad_vlrfrete
          END AS frete_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN custo_mes.CUSSEMICM
-              WHEN item.VLRUNIT > 0 THEN item.VLRUNIT
-              ELSE NULL END AS custo_unitario,
-         CASE WHEN custo_mes.CUSSEMICM > 0 THEN
-              CASE WHEN custo_mes.DTATUAL >= ADD_MONTHS(TRUNC(cab.DTNEG,'MM'),-1)
-                         AND custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '01_MES_ANTERIOR'
-                   WHEN custo_mes.DTATUAL < TRUNC(cab.DTNEG,'MM')
-                   THEN '02_HISTORICO_ANTERIOR'
-                   ELSE '03_ATUAL_CONTINGENCIA' END
-              WHEN item.VLRUNIT > 0 THEN '04_VLRUNIT_CONTINGENCIA'
-              ELSE 'SEM_REFERENCIA' END AS origem_custo,
-         TO_CHAR(custo_mes.DTATUAL,'YYYY-MM-DD') AS data_custo_referencia,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             custo_mes.cussemicm
+            WHEN item.vlrunit > 0 THEN
+             item.vlrunit
+            ELSE
+             NULL
+         END AS custo_unitario,
+         CASE
+            WHEN custo_mes.cussemicm > 0 THEN
+             CASE
+                WHEN custo_mes.dtatual >= add_months(trunc(cab.dtneg, 'MM'), -1) AND
+                     custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '01_MES_ANTERIOR'
+                WHEN custo_mes.dtatual < trunc(cab.dtneg, 'MM') THEN
+                 '02_HISTORICO_ANTERIOR'
+                ELSE
+                 '03_ATUAL_CONTINGENCIA'
+             END
+            WHEN item.vlrunit > 0 THEN
+             '04_VLRUNIT_CONTINGENCIA'
+            ELSE
+             'SEM_REFERENCIA'
+         END AS origem_custo,
+         to_char(custo_mes.dtatual, 'YYYY-MM-DD') AS data_custo_referencia,
          prazo.dividendo,
          prazo.divisor
-    FROM SANKHYA.TGFCAB cab
+    FROM sankhya.tgfcab cab
     LEFT JOIN historico_gerentes ger
       ON ger.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN vend
+    LEFT JOIN sankhya.tgfven vend
       ON vend.codvend = cab.codvend
-    LEFT JOIN SANKHYA.TGFVEN gerente
-      ON gerente.codvend = ger.codger
-    LEFT JOIN SANKHYA.TGFITE item
+    LEFT JOIN sankhya.tgfite item
       ON item.nunota = cab.nunota
-    LEFT JOIN SANKHYA.TGFPRO prod
+    LEFT JOIN sankhya.tgfpro prod
       ON prod.codprod = item.codprod
-    OUTER APPLY (
-      SELECT E.VLRVENDA, E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = item.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco
-    LEFT JOIN SANKHYA.TSIUSU usu
+   CROSS JOIN ibs ibs
+   CROSS JOIN cbs cbs
+   OUTER apply (SELECT e.vlrvenda,
+                      e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = item.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco
+    LEFT JOIN sankhya.tsiusu usu
       ON usu.codusu = cab.codusuinc
-    LEFT JOIN SANKHYA.TSICUS cc
+    LEFT JOIN sankhya.tsicus cc
       ON cc.codcencus = cab.codcencus
     LEFT JOIN variacoes_nota var
       ON var.nunota = item.nunota
@@ -7289,7 +8424,7 @@ base_vendas AS
     LEFT JOIN cabecalhos_originais cab_orig
       ON cab_orig.nunota = var.nunota
      AND cab_orig.sequencia = var.sequencia
-    LEFT JOIN SANKHYA.TSIUSU usu_orig
+    LEFT JOIN sankhya.tsiusu usu_orig
       ON usu_orig.codusu = cab_orig.codusuinc
     LEFT JOIN comissoes_originais com_orig
       ON com_orig.nunota = cab.nunota
@@ -7299,71 +8434,77 @@ base_vendas AS
      AND com_orig.codprod = item.codprod
     LEFT JOIN variacoes_anteriores var_ant
       ON var_ant.nunota = var.nunotaorig
-    LEFT JOIN SANKHYA.TGFCAB cab_ant
+    LEFT JOIN sankhya.tgfcab cab_ant
       ON cab_ant.nunota = var_ant.nunotaorig
     LEFT JOIN precos_originais tabela_orig
       ON tabela_orig.nunota = cab_ant.nunota
-    OUTER APPLY (
-      SELECT E.AD_VLRFRETE
-        FROM SANKHYA.TGFEXC E
-       WHERE E.NUTAB = tabela_orig.NUTAB
-         AND E.CODPROD = item.CODPROD
-       ORDER BY CASE WHEN E.CODLOCAL = item.CODLOCALORIG
-                          AND E.CONTROLE = item.CONTROLE THEN 0
-                     WHEN E.CODLOCAL = item.CODLOCALORIG THEN 1
-                     WHEN E.CONTROLE = item.CONTROLE THEN 2
-                     ELSE 3 END,
-                E.CODLOCAL DESC, E.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) preco_orig
-    LEFT JOIN SANKHYA.TGFTOP top
+   OUTER apply (SELECT e.ad_vlrfrete
+                 FROM sankhya.tgfexc e
+                WHERE e.nutab = tabela_orig.nutab
+                  AND e.codprod = item.codprod
+                ORDER BY CASE
+                            WHEN e.codlocal = item.codlocalorig AND e.controle = item.controle THEN
+                             0
+                            WHEN e.codlocal = item.codlocalorig THEN
+                             1
+                            WHEN e.controle = item.controle THEN
+                             2
+                            ELSE
+                             3
+                         END,
+                         e.codlocal DESC,
+                         e.controle DESC
+                FETCH FIRST 1 ROW ONLY) preco_orig
+    LEFT JOIN sankhya.tgftop top
       ON top.codtipoper = cab.codtipoper
-      AND top.dhalter = cab.dhtipoper
+     AND top.dhalter = cab.dhtipoper
     LEFT JOIN valores_prazo_medio prazo
       ON prazo.nunota = cab.nunota
-    OUTER APPLY (
-      SELECT C.CUSSEMICM, C.DTATUAL
-        FROM SANKHYA.TGFCUS C
-       WHERE C.CODEMP = cab.CODEMP
-         AND C.CODPROD = item.CODPROD
-         AND C.CUSSEMICM > 0
-       ORDER BY CASE WHEN C.DTATUAL < TRUNC(cab.DTNEG,'MM') THEN 0 ELSE 1 END,
-                C.DTATUAL DESC, C.DHALTER DESC,
-                C.CODLOCAL DESC, C.CONTROLE DESC
-       FETCH FIRST 1 ROW ONLY
-    ) custo_mes
+   OUTER apply (SELECT c.cussemicm,
+                      c.dtatual
+                 FROM sankhya.tgfcus c
+                WHERE c.codemp = cab.codemp
+                  AND c.codprod = item.codprod
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(cab.dtneg, 'MM') THEN
+                             0
+                            ELSE
+                             1
+                         END,
+                         c.dtatual DESC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) custo_mes
    CROSS JOIN parametros p
-   WHERE
-   CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END >= p.data_consulta_inicio
-AND CASE
-      WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
-       cab.dtmov
-      ELSE
-       cab.dtneg
-   END < p.data_consulta_fim
- AND cab.codemp = 1
- AND cab.tipmov = 'P'
- AND cab.STATUSNOTA IN ('A','P','L')
- AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
- AND prod.codgrupoprod IN (
-    SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD = 40000000
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
- )
- AND cab.dtneg >= DATE '${haialaAno}-12-01'
- AND cab.dtneg < ADD_MONTHS(DATE '${haialaAno}-12-01',1)
-
-),
+   WHERE CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END >= p.data_inicial
+     AND CASE
+            WHEN cab.codtipoper IN (1200, 1201, 1209, 9200) THEN
+             cab.dtmov
+            ELSE
+             cab.dtneg
+         END < p.data_final
+     AND cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001, 1002, 1003, 1006, 1009, 9002, 1004)
+     AND prod.codgrupoprod IN (SELECT g.codgrupoprod
+                                 FROM sankhya.tgfgru g
+                                START WITH g.codgrupoprod = 40000000
+                               CONNECT BY nocycle PRIOR g.codgrupoprod = g.codgrupai)
+     AND cab.dtneg >= p.data_inicial
+     AND cab.dtneg < p.data_final),
 calculos_comerciais AS
-(SELECT b.*,
+ (SELECT b.*,
          b.qtd_considerada * b.fator_operacao AS qtdneg_calculada,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -7374,7 +8515,7 @@ calculos_comerciais AS
              0
          END AS qtdaco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -7385,7 +8526,7 @@ calculos_comerciais AS
              0
          END AS qtdapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              CASE
                 WHEN b.fator_operacao = -1 THEN
                  b.qtdneg * -1
@@ -7396,25 +8537,25 @@ calculos_comerciais AS
              0
          END AS qtdalu,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 401 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '401' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlraco,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 402 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '402' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlrapd,
          CASE
-            WHEN substr(b.codgrupoprod, 1, 3) = 403 THEN
+            WHEN substr(b.codgrupoprod, 1, 3) = '403' THEN
              b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao
             ELSE
              0
          END AS vlralu,
          b.qtd_considerada * b.vlr_unitario_calculado * b.fator_operacao AS vlrtotal,
-         (b.vlricms / NULLIF(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
+         (b.vlricms / nullif(b.qtdneg, 0)) * b.qtd_considerada * b.fator_operacao AS vlricms_calculado,
          coalesce(b.qtd_considerada * b.preco_tabela, 0) AS vlrtab,
          coalesce(b.qtd_considerada * b.frete_unitario, 0) AS ad_vlrfrete,
          CASE
@@ -7431,24 +8572,24 @@ calculos_comerciais AS
          END AS x12avos,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.0165
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.0165
          END AS vlrpis,
          CASE
             WHEN b.codtipoper IN (1200, 1201, 1202, 1209) THEN
-             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076) * -1
+             (b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076) * -1
             WHEN b.codtipoper IN (9000, 9001, 9100, 9200) THEN
              0
             ELSE
-             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / NULLIF(b.qtdneg, 0)) * 0.076
+             b.qtd_considerada * ((b.ad_vlrliq - b.vlricms) / nullif(b.qtdneg, 0)) * 0.076
          END AS vlrcofins,
          b.qtd_considerada * b.custo_unitario * b.fator_operacao AS custo
     FROM base_vendas b),
 resultado_final AS
-(SELECT c.codgrv,
+ (SELECT c.codgrv,
          c.codrca,
          c.codusuincped,
          c.usuincped,
@@ -7471,19 +8612,21 @@ resultado_final AS
          c.qtdaco,
          c.qtdapd,
          c.qtdalu,
-         c.qtdneg_calculada  AS qtdneg,
+         c.qtdneg_calculada AS qtdneg,
          c.vlraco,
          c.vlrapd,
          c.vlralu,
-         c.vlrtotal          AS vlrunit,
+         c.vlrtotal AS vlrunit,
          c.vlricms_calculado AS vlricms,
-         c.vlrtotal          AS vlrvenda,
+         c.vlrtotal AS vlrvenda,
          c.vlrtab,
          c.ad_vlrfrete,
          c.vlrcom,
          c.x12avos,
          c.vlrpis,
          c.vlrcofins,
+         c.vlribs,
+         c.vlrcbs,
          c.custo,
          c.custo_unitario,
          c.origem_custo,
@@ -7491,74 +8634,112 @@ resultado_final AS
          coalesce(c.dividendo, 0) AS dividendo,
          coalesce(c.divisor, 0) AS divisor
     FROM calculos_comerciais c),
-MARGEM_BRUTA AS (
-    SELECT R.NUNOTA, R.SEQUENCIA, R.CODPARC,
-           R.VLRVENDA, R.CUSTO, R.CUSTO_UNITARIO, R.ORIGEM_CUSTO, R.DATA_CUSTO_REFERENCIA, R.QTDNEG, R.VLRICMS, R.VLRPIS, R.VLRCOFINS,
-           R.VLRCOM, R.X12AVOS, R.AD_VLRFRETE,
-           ROW_NUMBER() OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-             ORDER BY R.NUNOTA
-           ) RN,
-           COUNT(*) OVER (
-             PARTITION BY R.NUNOTA, R.SEQUENCIA
-           ) N_VINCULOS
-      FROM RESULTADO_FINAL R
-),
-MARGEM_ITENS AS (
-    SELECT B.*,
-           (NVL(B.VLRVENDA,0) -
-            (NVL(B.CUSTO,0)+NVL(B.VLRICMS,0)+NVL(B.VLRPIS,0)+
-             NVL(B.VLRCOFINS,0)+NVL(B.VLRCOM,0)+NVL(B.X12AVOS,0)+
-             NVL(B.AD_VLRFRETE,0))) AS MARGEM
-      FROM MARGEM_BRUTA B
-     WHERE B.RN = 1
-),
-Q539_AGREGADO AS (
- SELECT M.NUNOTA AS PEDIDO_ID,
-        I.CODPROD AS SKU,
-        TO_CHAR(C.DTNEG,'YYYY-MM-DD') AS DIA,
-        C.CODTIPOPER AS OPERACAO,
-        NVL(C.CODVEND,-1) AS REPRESENTANTE,
-        C.CODPARC AS CLIENTE,
-        COUNT(*) AS ITENS,
-        SUM(M.N_VINCULOS-1) AS DUPLICADOS,
-        SUM(CASE WHEN (M.CUSTO_UNITARIO IS NULL OR M.CUSTO_UNITARIO<=0)
-             AND NVL(I.QTDNEG,0)>0
-             THEN 1 ELSE 0 END) AS SEM_CUSTO,
-        SUM(NVL(M.VLRVENDA,0)) AS RECEITA,
-        SUM(NVL(M.QTDNEG,0)) AS QUANTIDADE,
-        SUM(NVL(M.CUSTO,0)) AS CUSTO,
-        SUM(NVL(M.VLRICMS,0)) AS ICMS,
-        SUM(NVL(M.VLRPIS,0)) AS PIS,
-        SUM(NVL(M.VLRCOFINS,0)) AS COFINS,
-        SUM(NVL(M.VLRCOM,0)) AS COMISSAO,
-        SUM(NVL(M.X12AVOS,0)) AS REFLEXO_COMISSAO,
-        SUM(NVL(M.AD_VLRFRETE,0)) AS FRETE,
-        MAX(M.DATA_CUSTO_REFERENCIA) AS DATA_CUSTO,
-        MAX(M.ORIGEM_CUSTO) AS ORIGEM_CUSTO,
-        MAX(CASE WHEN NVL(I.NUPROMOCAO,0) > 0 THEN 1 ELSE 0 END) AS ITEM_PROMOCIONAL,
-        SUM(NVL(M.MARGEM,0)) AS MARGEM
-   FROM MARGEM_ITENS M
-   JOIN SANKHYA.TGFCAB C ON C.NUNOTA=M.NUNOTA
-   JOIN SANKHYA.TGFITE I ON I.NUNOTA=M.NUNOTA AND I.SEQUENCIA=M.SEQUENCIA
-  GROUP BY M.NUNOTA,I.CODPROD,C.DTNEG,C.CODTIPOPER,C.CODVEND,C.CODPARC
-)
-SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
-       ITENS, DUPLICADOS, SEM_CUSTO,
-       ROUND(RECEITA,6) AS RECEITA,
-       ROUND(QUANTIDADE,6) AS QUANTIDADE,
-       ROUND(CUSTO,6) AS CUSTO,
-       ROUND(ICMS,6) AS ICMS,
-       ROUND(PIS,6) AS PIS,
-       ROUND(COFINS,6) AS COFINS,
-       ROUND(COMISSAO,6) AS COMISSAO,
-       ROUND(REFLEXO_COMISSAO,6) AS REFLEXO_COMISSAO,
-       ROUND(FRETE,6) AS FRETE,
-       DATA_CUSTO,
-       ORIGEM_CUSTO, ITEM_PROMOCIONAL,
-       ROUND(MARGEM,6) AS MARGEM
-  FROM Q539_AGREGADO
- ORDER BY PEDIDO_ID,SKU
+margem_bruta AS
+ (SELECT r.nunota,
+         r.sequencia,
+         r.codparc,
+         r.vlrvenda,
+         r.custo,
+         r.custo_unitario,
+         r.origem_custo,
+         r.data_custo_referencia,
+         r.qtdneg,
+         r.vlricms,
+         r.vlrpis,
+         r.vlrcofins,
+         r.vlribs,
+         r.vlrcbs,
+         r.vlrcom,
+         r.x12avos,
+         r.ad_vlrfrete,
+         row_number() over (PARTITION BY r.nunota, r.sequencia ORDER BY r.nunota) AS rn,
+         COUNT(*) over (PARTITION BY r.nunota, r.sequencia) AS n_vinculos
+    FROM resultado_final r),
+margem_itens AS
+ (SELECT b.*,
+         (coalesce(b.vlrvenda, 0) -
+         (coalesce(b.custo, 0) + coalesce(b.vlricms, 0) + coalesce(b.vlrpis, 0) + coalesce(b.vlrcofins, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem,
+         (coalesce(b.vlrvenda, 0) - (coalesce(b.custo, 0) + coalesce(b.vlribs, 0) + coalesce(b.vlrcbs, 0) +
+         coalesce(b.vlrcom, 0) + coalesce(b.x12avos, 0) + coalesce(b.ad_vlrfrete, 0))) AS margem_new
+    FROM margem_bruta b
+   WHERE b.rn = 1),
+q539_agregado AS
+ (SELECT m.nunota AS pedido_id,
+         i.codprod AS sku,
+         to_char(c.dtneg, 'YYYY-MM-DD') AS dia,
+         c.codtipoper AS operacao,
+         coalesce(c.codvend, -1) AS representante,
+         c.codparc AS cliente,
+         COUNT(*) AS itens,
+         SUM(m.n_vinculos - 1) AS duplicados,
+         SUM(CASE
+                WHEN (m.custo_unitario IS NULL OR m.custo_unitario <= 0) AND coalesce(i.qtdneg, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS sem_custo,
+         SUM(coalesce(m.vlrvenda, 0)) AS receita,
+         SUM(coalesce(m.qtdneg, 0)) AS quantidade,
+         SUM(coalesce(m.custo, 0)) AS custo,
+         SUM(coalesce(m.vlricms, 0)) AS icms,
+         SUM(coalesce(m.vlrpis, 0)) AS pis,
+         SUM(coalesce(m.vlribs, 0)) AS ibs,
+         SUM(coalesce(m.vlrcbs, 0)) AS cbs,
+         SUM(coalesce(m.vlrcofins, 0)) AS cofins,
+         SUM(coalesce(m.vlrcom, 0)) AS comissao,
+         SUM(coalesce(m.x12avos, 0)) AS reflexo_comissao,
+         SUM(coalesce(m.ad_vlrfrete, 0)) AS frete,
+         MAX(m.data_custo_referencia) AS data_custo,
+         MAX(m.origem_custo) AS origem_custo,
+         MAX(CASE
+                WHEN coalesce(i.nupromocao, 0) > 0 THEN
+                 1
+                ELSE
+                 0
+             END) AS item_promocional,
+         SUM(coalesce(m.margem, 0)) AS margem,
+         SUM(coalesce(m.margem_new, 0)) AS margem_new
+    FROM margem_itens m
+   INNER JOIN sankhya.tgfcab c
+      ON c.nunota = m.nunota
+   INNER JOIN sankhya.tgfite i
+      ON i.nunota = m.nunota
+     AND i.sequencia = m.sequencia
+   GROUP BY m.nunota,
+            i.codprod,
+            c.dtneg,
+            c.codtipoper,
+            c.codvend,
+            c.codparc)
+SELECT pedido_id,
+       sku,
+       dia,
+       operacao,
+       representante,
+       cliente,
+       itens,
+       duplicados,
+       sem_custo,
+       round(receita, 6) AS receita,
+       round(quantidade, 6) AS quantidade,
+       round(custo, 6) AS custo,
+       round(icms, 6) AS icms,
+       round(pis, 6) AS pis,
+       round(ibs, 6) AS ibs,
+       round(cbs, 6) AS cbs,
+       round(cofins, 6) AS cofins,
+       round(comissao, 6) AS comissao,
+       round(reflexo_comissao, 6) AS reflexo_comissao,
+       round(frete, 6) AS frete,
+       data_custo,
+       origem_custo,
+       item_promocional,
+       round(margem, 6) AS margem,
+       round(margem_new, 6) AS margem_new
+  FROM q539_agregado
+ ORDER BY pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(23,"MC da competência 12");</script>
@@ -7566,14 +8747,19 @@ SELECT PEDIDO_ID, SKU, DIA, OPERACAO, REPRESENTANTE, CLIENTE,
 
 <c:catch var="haialaFalhaQ476IPI">
 <snk:query var="haialaQ476IPI">
-SELECT ROUND(SUM(NVL(CAB.VLRIPI,0)),2) AS IPI_CAB
-FROM SANKHYA.TGFCAB CAB
-WHERE CAB.CODEMP = 1
-  AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
-  AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-  AND CAB.TIPMOV = 'P'
-  AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-  AND CAB.STATUSNOTA IN ('A','P','L')
+WITH parametros_periodo AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicial,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_final
+    FROM dual)
+SELECT round(nvl(SUM(cab.vlripi), 0), 2) AS ipi_cab
+  FROM sankhya.tgfcab cab
+ CROSS JOIN parametros_periodo per
+ WHERE cab.codemp = 1
+   AND cab.dtneg >= per.data_inicial
+   AND cab.dtneg < per.data_final
+   AND cab.tipmov = 'P'
+   AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+   AND cab.statusnota IN ('A', 'P', 'L')
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(24,"Q476IPI");</script>
@@ -7582,17 +8768,29 @@ WHERE CAB.CODEMP = 1
 <!-- v23: tipo de negociação por pedido, uma linha por NUNOTA. -->
 <c:catch var="haialaFalhaTipoNegociacaoV23">
 <snk:query var="haialaTipoNegociacaoV23">
-SELECT CAB.NUNOTA AS PEDIDO_ID,
-       CAB.CODTIPVENDA AS CODTIPVENDA,
-       NVL(TPV.DESCRTIPVENDA,'(SEM DESCRICAO)') AS DESCRTIPVENDA
-FROM SANKHYA.TGFCAB CAB
-LEFT JOIN SANKHYA.TGFTPV TPV ON TPV.CODTIPVENDA=CAB.CODTIPVENDA
-WHERE CAB.CODEMP=1
-  AND CAB.TIPMOV='P'
-  AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-  AND CAB.STATUSNOTA IN ('A','P','L')
-  AND CAB.DTNEG>=DATE '${haialaAno}-01-01'
-  AND CAB.DTNEG<LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
+WITH parametros AS
+ (SELECT 1 AS codemp,
+         'P' AS tipmov,
+         DATE '${haialaAno}-01-01' AS data_inicial,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_final
+    FROM dual),
+pedidos AS
+ (SELECT cab.nunota,
+         cab.codtipvenda
+    FROM sankhya.tgfcab cab
+   CROSS JOIN parametros par
+   WHERE cab.codemp = par.codemp
+     AND cab.tipmov = par.tipmov
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.dtneg >= par.data_inicial
+     AND cab.dtneg < par.data_final)
+SELECT ped.nunota AS pedido_id,
+       ped.codtipvenda AS codtipvenda,
+       nvl(tpv.descrtipvenda, '(SEM DESCRICAO)') AS descrtipvenda
+  FROM pedidos ped
+  LEFT JOIN sankhya.tgftpv tpv
+    ON tpv.codtipvenda = ped.codtipvenda
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(25,"TipoNegociacaoV23");</script>
@@ -7600,24 +8798,42 @@ WHERE CAB.CODEMP=1
 
 <c:catch var="haialaFalhaNomesClientes">
 <snk:query var="haialaNomesClientes">
-SELECT PAR.CODPARC AS CODIGO,
-       PAR.NOMEPARC AS NOME,
-       NVL(CID.NOMECID,'(SEM CIDADE)') AS CIDADE,
-       NVL(UFS.UF,'(SEM UF)') AS UF
-FROM SANKHYA.TGFPAR PAR
-LEFT JOIN SANKHYA.TSICID CID ON CID.CODCID = PAR.CODCID
-LEFT JOIN SANKHYA.TSIUFS UFS ON UFS.CODUF = CID.UF
-WHERE PAR.CODPARC IN (
-  SELECT DISTINCT CAB.CODPARC
-  FROM SANKHYA.TGFCAB CAB
-  WHERE CAB.CODEMP = 1
-    AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
-    AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-    AND CAB.TIPMOV = 'P'
-    AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-    AND CAB.STATUSNOTA IN ('A','P','L')
-)
-ORDER BY PAR.CODPARC
+WITH parametros AS
+ (SELECT to_date('&haialaAno-01-01', 'YYYY-MM-DD') AS data_inicial,
+         least(trunc(SYSDATE) + 1, to_date('&haialaAnoSeguinte-01-01', 'YYYY-MM-DD')) AS data_final
+    FROM dual),
+parceiros AS
+ (SELECT par.codparc AS codigo_parceiro,
+         par.nomeparc AS nome_parceiro,
+         upper(nvl(cid.nomecid, '(SEM CIDADE)')) AS cidade,
+         upper(nvl(ufs.uf, '(SEM UF)')) AS uf
+    FROM sankhya.tgfpar par
+    LEFT JOIN sankhya.tsicid cid
+      ON cid.codcid = par.codcid
+    LEFT JOIN sankhya.tsiufs ufs
+      ON ufs.coduf = cid.uf),
+parceiros_com_movimentacao AS
+ (SELECT parceiros.codigo_parceiro,
+         parceiros.nome_parceiro,
+         parceiros.cidade,
+         parceiros.uf
+    FROM parceiros
+   CROSS JOIN parametros param
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cab
+           WHERE cab.codparc = parceiros.codigo_parceiro
+             AND cab.codemp = 1
+             AND cab.dtneg >= param.data_inicial
+             AND cab.dtneg < param.data_final
+             AND cab.tipmov = 'P'
+             AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+             AND cab.statusnota IN ('A', 'P', 'L')))
+SELECT codigo_parceiro AS codigo,
+       nome_parceiro   AS nome,
+       cidade,
+       uf
+  FROM parceiros_com_movimentacao
+ ORDER BY codigo_parceiro
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(26,"NomesClientes");</script>
@@ -7626,13 +8842,23 @@ ORDER BY PAR.CODPARC
 
 <c:catch var="haialaFalhaOpcoesTipologia">
 <snk:query var="haialaOpcoesTipologia">
-SELECT OPC.VALOR AS CODIGO,
-       OPC.OPCAO AS DESCRICAO
-FROM SANKHYA.TDDCAM CAM
-JOIN SANKHYA.TDDOPC OPC ON OPC.NUCAMPO = CAM.NUCAMPO
-WHERE CAM.NOMETAB = 'TGFPRO'
-  AND CAM.NOMECAMPO = 'AD_TIPOLOGIA'
-ORDER BY OPC.ORDEM, OPC.VALOR
+WITH parametros AS
+ (SELECT 'TGFPRO' AS nome_tabela,
+         'AD_TIPOLOGIA' AS nome_campo
+    FROM dual),
+campo_dicionario AS
+ (SELECT campo.nucampo
+    FROM sankhya.tddcam campo
+   CROSS JOIN parametros param
+   WHERE campo.nometab = param.nome_tabela
+     AND campo.nomecampo = param.nome_campo)
+SELECT opcoes.valor AS codigo,
+       opcoes.opcao AS descricao
+  FROM campo_dicionario campo
+ INNER JOIN sankhya.tddopc opcoes
+    ON opcoes.nucampo = campo.nucampo
+ ORDER BY opcoes.ordem,
+          opcoes.valor
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(27,"OpcoesTipologia");</script>
@@ -7640,20 +8866,26 @@ ORDER BY OPC.ORDEM, OPC.VALOR
 
 <c:catch var="haialaFalhaNomesProdutos">
 <snk:query var="haialaNomesProdutos">
-SELECT PRO.CODPROD AS CODIGO, PRO.DESCRPROD AS NOME
-FROM SANKHYA.TGFPRO PRO
-WHERE PRO.CODPROD IN (
-  SELECT DISTINCT ITE.CODPROD
-  FROM SANKHYA.TGFITE ITE
-  JOIN SANKHYA.TGFCAB CAB ON CAB.NUNOTA = ITE.NUNOTA
-  WHERE CAB.CODEMP = 1
-    AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
-    AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-    AND CAB.TIPMOV = 'P'
-    AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-    AND CAB.STATUSNOTA IN ('A','P','L')
-)
-ORDER BY PRO.CODPROD
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicial,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_final
+    FROM dual)
+SELECT pro.codprod   AS codigo,
+       pro.descrprod AS nome
+  FROM sankhya.tgfpro pro
+ CROSS JOIN parametros par
+ WHERE EXISTS (SELECT 1
+          FROM sankhya.tgfite ite
+         INNER JOIN sankhya.tgfcab cab
+            ON cab.nunota = ite.nunota
+         WHERE ite.codprod = pro.codprod
+           AND cab.codemp = 1
+           AND cab.dtneg >= par.data_inicial
+           AND cab.dtneg < par.data_final
+           AND cab.tipmov = 'P'
+           AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+           AND cab.statusnota IN ('A', 'P', 'L'))
+ ORDER BY pro.codprod
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(28,"NomesProdutos");</script>
@@ -7662,18 +8894,40 @@ ORDER BY PRO.CODPROD
 
 <c:catch var="haialaFalhaRepGerV477">
 <snk:query var="haialaRepGerV477">
-SELECT V.CODVEND AS CODIGO, V.APELIDO AS NOME,
-       NVL(V.CODGER,-1) AS GERENTE,
-       NVL(G.APELIDO,'(SEM GERENCIA)') AS NOME_GERENTE
-FROM SANKHYA.TGFVEN V
-LEFT JOIN SANKHYA.TGFVEN G ON G.CODVEND = V.CODGER
-WHERE V.CODVEND IN (
- SELECT DISTINCT CAB.CODVEND FROM SANKHYA.TGFCAB CAB
- WHERE CAB.CODEMP=1 AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
- AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01') AND CAB.TIPMOV='P'
- AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001) AND CAB.STATUSNOTA IN ('A','P','L')
-)
-ORDER BY V.CODVEND
+WITH parametros AS
+ (SELECT 1 AS cod_emp,
+         DATE '${haialaAno}-01-01' AS data_inicial,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_final
+    FROM dual),
+vendedores_com_movimentacao AS
+ (SELECT v.codvend
+    FROM sankhya.tgfven v
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cab
+           CROSS JOIN parametros p
+           WHERE cab.codvend = v.codvend
+             AND cab.codemp = p.cod_emp
+             AND cab.dtneg >= p.data_inicial
+             AND cab.dtneg < p.data_final
+             AND cab.tipmov = 'P'
+             AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+             AND cab.statusnota IN ('A', 'P', 'L'))),
+resultado AS
+ (SELECT v.codvend AS codigo,
+         v.apelido AS nome,
+         nvl(v.codger, -1) AS gerente,
+         nvl(g.apelido, '(SEM GERENCIA)') AS nome_gerente
+    FROM sankhya.tgfven v
+   INNER JOIN vendedores_com_movimentacao vm
+      ON vm.codvend = v.codvend
+    LEFT JOIN sankhya.tgfven g
+      ON g.codvend = v.codger)
+SELECT r.codigo,
+       r.nome,
+       r.gerente,
+       r.nome_gerente
+  FROM resultado r
+ ORDER BY r.codigo
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(29,"RepGerV477");</script>
@@ -7682,16 +8936,26 @@ ORDER BY V.CODVEND
 <!-- v6.0.3: tipos R/V do cadastro exclusivos do bloco gerencial; ATIVO controla inclusao sem vendas. Nao altera V477. -->
 <c:catch var="haialaFalhaRepAtivosV601">
 <snk:query var="haialaRepAtivosV601">
-SELECT V.CODVEND AS CODIGO, V.APELIDO AS NOME,
-       NVL(V.CODGER,-1) AS GERENTE,
-       NVL(G.APELIDO,'(SEM GERENCIA)') AS NOME_GERENTE,
-       V.TIPVEND AS TIPO_VENDEDOR,
-       V.ATIVO AS STATUS_ATIVO
-  FROM SANKHYA.TGFVEN V
-  LEFT JOIN SANKHYA.TGFVEN G ON G.CODVEND = V.CODGER
- WHERE UPPER(TRIM(V.TIPVEND)) IN ('R','V')
-   AND (V.CODEMP = 1 OR V.CODEMP IS NULL)
- ORDER BY V.CODGER, V.CODVEND
+WITH vendedores AS
+ (SELECT v.codvend,
+         v.apelido,
+         v.codger,
+         v.tipvend,
+         v.ativo
+    FROM sankhya.tgfven v
+   WHERE upper(TRIM(v.tipvend)) IN ('R', 'V')
+     AND (v.codemp = 1 OR v.codemp IS NULL))
+SELECT v.codvend AS codigo,
+       v.apelido AS nome,
+       nvl(v.codger, -1) AS gerente,
+       nvl(g.apelido, '(SEM GERENCIA)') AS nome_gerente,
+       v.tipvend AS tipo_vendedor,
+       v.ativo AS status_ativo
+  FROM vendedores v
+  LEFT JOIN sankhya.tgfven g
+    ON g.codvend = v.codger
+ ORDER BY v.codger,
+          v.codvend
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(30,"RepAtivosV601");</script>
@@ -7699,42 +8963,72 @@ SELECT V.CODVEND AS CODIGO, V.APELIDO AS NOME,
 
 <c:catch var="haialaFalhaUfsV477">
 <snk:query var="haialaUfsV477">
-SELECT DISTINCT PAR.CODPARC AS CLIENTE,
-       NVL(UFS.UF, '(SEM UF)') AS SIGLA
-FROM SANKHYA.TGFPAR PAR
-LEFT JOIN SANKHYA.TSICID CID ON CID.CODCID=PAR.CODCID
-LEFT JOIN SANKHYA.TSIUFS UFS ON UFS.CODUF=CID.UF
-WHERE PAR.CODPARC IN (
- SELECT DISTINCT CAB.CODPARC FROM SANKHYA.TGFCAB CAB
- WHERE CAB.CODEMP=1 AND CAB.DTNEG>=DATE '${haialaAno}-01-01'
- AND CAB.DTNEG<LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01') AND CAB.TIPMOV='P'
- AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001) AND CAB.STATUSNOTA IN ('A','P','L')
-)
-ORDER BY SIGLA, CLIENTE
+WITH parametros AS
+ (SELECT 1 AS cod_empresa,
+         DATE '${haialaAno}-01-01' AS data_inicial,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_final
+    FROM dual),
+clientes_com_movimentacao AS
+ (SELECT DISTINCT cab.codparc
+    FROM sankhya.tgfcab cab
+   CROSS JOIN parametros par
+   WHERE cab.codemp = par.cod_empresa
+     AND cab.dtneg >= par.data_inicial
+     AND cab.dtneg < par.data_final
+     AND cab.tipmov = 'P'
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L')),
+clientes_uf AS
+ (SELECT par.codparc AS cliente,
+         nvl(ufs.uf, '(SEM UF)') AS sigla
+    FROM sankhya.tgfpar par
+    LEFT JOIN sankhya.tsicid cid
+      ON cid.codcid = par.codcid
+    LEFT JOIN sankhya.tsiufs ufs
+      ON ufs.coduf = cid.uf
+   WHERE EXISTS (SELECT 1 FROM clientes_com_movimentacao mov WHERE mov.codparc = par.codparc))
+SELECT DISTINCT cliente,
+                sigla
+  FROM clientes_uf
+ ORDER BY sigla,
+          cliente
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(31,"UfsV477");</script>
 <% try { out.flush(); response.flushBuffer(); } catch (Exception haialaProgressFlushIgnored) { } %>
-
-
 <c:catch var="haialaFalhaCarteiraV478">
 <snk:query var="haialaCarteiraV478">
-SELECT PAR.CODPARC AS CLIENTE,
-       NVL(PAR.CODVEND,-1) AS RESPONSAVEL_ATUAL,
-       NVL(VEN.APELIDO,'(SEM RESPONSÁVEL)') AS APELIDO_ATUAL
-FROM SANKHYA.TGFPAR PAR
-LEFT JOIN SANKHYA.TGFVEN VEN ON VEN.CODVEND = PAR.CODVEND
-WHERE PAR.CODPARC IN (
- SELECT DISTINCT CAB.CODPARC
- FROM SANKHYA.TGFCAB CAB
- WHERE CAB.CODEMP = 1
-   AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
-   AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-   AND CAB.TIPMOV = 'P'
-   AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-   AND CAB.STATUSNOTA IN ('A','P','L')
-)
-ORDER BY PAR.CODPARC
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicial,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_final
+    FROM dual),
+clientes_com_movimentacao AS
+ (SELECT par.codparc
+    FROM sankhya.tgfpar par
+   WHERE EXISTS (SELECT 1
+            FROM sankhya.tgfcab cab
+           CROSS JOIN parametros p
+           WHERE cab.codparc = par.codparc
+             AND cab.codemp = 1
+             AND cab.dtneg >= p.data_inicial
+             AND cab.dtneg < p.data_final
+             AND cab.tipmov = 'P'
+             AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+             AND cab.statusnota IN ('A', 'P', 'L'))),
+resultado_final AS
+ (SELECT par.codparc AS cliente,
+         nvl(par.codvend, -1) AS responsavel_atual,
+         nvl(ven.apelido, '(SEM RESPONSÁVEL)') AS apelido_atual
+    FROM clientes_com_movimentacao cm
+   INNER JOIN sankhya.tgfpar par
+      ON par.codparc = cm.codparc
+    LEFT JOIN sankhya.tgfven ven
+      ON ven.codvend = par.codvend)
+SELECT rf.cliente,
+       rf.responsavel_atual,
+       rf.apelido_atual
+  FROM resultado_final rf
+ ORDER BY rf.cliente
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(32,"CarteiraV478");</script>
@@ -7744,36 +9038,66 @@ ORDER BY PAR.CODPARC
 <!-- v4.7.9: carteira comercial completa, inclusive parceiros sem compra no recorte. -->
 <c:catch var="haialaFalhaCarteiraCompletaV479">
 <snk:query var="haialaCarteiraCompletaV479">
-SELECT PAR.CODPARC AS CLIENTE,
-       PAR.NOMEPARC AS NOME,
-       NVL(PAR.CODVEND, -1) AS RESPONSAVEL,
-       CASE WHEN NVL(PAR.CODVEND,-1) = 4
-                  OR NVL(REP_CARD.CODGER,-1) = 4
-            THEN 'N' ELSE 'S' END AS CARD_CLIENTE_ELEGIVEL,
-       NVL(PAR.CLIENTE, 'N') AS E_CLIENTE,
-       NVL(PAR.ATIVO, 'N') AS ATIVO,
-       NVL(PAR.BLOQUEAR, 'N') AS BLOQUEADO,
-       CASE WHEN UPPER(TRIM(NVL(PAR.AD_STATUSSHOWROOM,'NAO'))) IN ('SIM','S') THEN 'S' ELSE 'N' END AS TEM_SHOWROOM,
-       NVL(UFS.UF, '(SEM UF)') AS UF,
-       NVL(TO_CHAR(H.ULTIMA_COMPRA,'YYYY-MM-DD'), '') AS ULTIMA_COMPRA,
-       CASE WHEN H.ULTIMA_COMPRA IS NULL THEN 'S' ELSE 'N' END AS SEM_HISTORICO,
-       CASE WHEN H.ULTIMA_COMPRA IS NOT NULL
-                  AND H.ULTIMA_COMPRA < TRUNC(SYSDATE) - 90
-            THEN 'S' ELSE 'N' END AS SEM_COMPRA_90D
-FROM SANKHYA.TGFPAR PAR
-LEFT JOIN (
- SELECT CAB.CODPARC, MAX(CAB.DTNEG) AS ULTIMA_COMPRA
- FROM SANKHYA.TGFCAB CAB
- WHERE CAB.CODEMP = 1 AND CAB.TIPMOV = 'P'
-   AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001) AND CAB.STATUSNOTA IN ('A','P','L')
-   AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
- GROUP BY CAB.CODPARC
-) H ON H.CODPARC = PAR.CODPARC
-LEFT JOIN SANKHYA.TGFVEN REP_CARD ON REP_CARD.CODVEND = PAR.CODVEND
-LEFT JOIN SANKHYA.TSICID CID ON CID.CODCID = PAR.CODCID
-LEFT JOIN SANKHYA.TSIUFS UFS ON UFS.CODUF = CID.UF
-WHERE NVL(PAR.CLIENTE,'N') = 'S' OR H.CODPARC IS NOT NULL
-ORDER BY PAR.CODPARC
+WITH parametros AS
+ (SELECT least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_limite_compra,
+         trunc(SYSDATE) - 90 AS data_corte_90_dias
+    FROM dual),
+historico_compras AS
+ (SELECT cab.codparc,
+         MAX(cab.dtneg) AS ultima_compra
+    FROM sankhya.tgfcab cab
+   CROSS JOIN parametros prm
+   WHERE cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.dtneg < prm.data_limite_compra
+   GROUP BY cab.codparc)
+SELECT par.codparc AS cliente,
+       par.nomeparc AS nome,
+       nvl(par.codvend, -1) AS responsavel,
+       CASE
+          WHEN nvl(par.codvend, -1) = 4 OR nvl(rep_card.codger, -1) = 4 THEN
+           'N'
+          ELSE
+           'S'
+       END AS card_cliente_elegivel,
+       nvl(par.cliente, 'N') AS e_cliente,
+       nvl(par.ativo, 'N') AS ativo,
+       nvl(par.bloquear, 'N') AS bloqueado,
+       CASE
+          WHEN upper(TRIM(nvl(par.ad_statusshowroom, 'NAO'))) IN ('SIM', 'S') THEN
+           'S'
+          ELSE
+           'N'
+       END AS tem_showroom,
+       nvl(ufs.uf, '(SEM UF)') AS uf,
+       nvl(to_char(historico.ultima_compra, 'YYYY-MM-DD'), '') AS ultima_compra,
+       CASE
+          WHEN historico.ultima_compra IS NULL THEN
+           'S'
+          ELSE
+           'N'
+       END AS sem_historico,
+       CASE
+          WHEN historico.ultima_compra IS NOT NULL AND historico.ultima_compra < prm.data_corte_90_dias THEN
+           'S'
+          ELSE
+           'N'
+       END AS sem_compra_90d
+  FROM sankhya.tgfpar par
+ CROSS JOIN parametros prm
+  LEFT JOIN historico_compras historico
+    ON historico.codparc = par.codparc
+  LEFT JOIN sankhya.tgfven rep_card
+    ON rep_card.codvend = par.codvend
+  LEFT JOIN sankhya.tsicid cid
+    ON cid.codcid = par.codcid
+  LEFT JOIN sankhya.tsiufs ufs
+    ON ufs.coduf = cid.uf
+ WHERE nvl(par.cliente, 'N') = 'S'
+    OR historico.codparc IS NOT NULL
+ ORDER BY par.codparc
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(33,"CarteiraCompletaV479");</script>
@@ -7781,26 +9105,60 @@ ORDER BY PAR.CODPARC
 
 <c:catch var="haialaFalhaQ483">
 <snk:query var="haialaQ483">
-SELECT TO_CHAR(CAB.DTNEG,'YYYY-MM') AS MES,
-       CAB.CODPARC AS CLIENTE,
-       NVL(CAB.CODVEND,-1) AS REPRESENTANTE,
-       NVL(TRIM(PRO.AD_TIPOLOGIA),'(SEM TIPOLOGIA)') AS TIPOLOGIA,
-       NVL(ITE.CODVOL,'(SEM UNIDADE)') AS UNIDADE,
-       SUM(NVL(ITE.QTDNEG,0)) AS QUANTIDADE,
-       SUM(NVL(ITE.VLRTOT,0)-NVL(ITE.VLRDESC,0)-NVL(ITE.VLRDESCRAT,0)) AS VALOR_COMERCIAL,
-       COUNT(DISTINCT CAB.NUNOTA) AS PEDIDOS
-FROM SANKHYA.TGFCAB CAB
-JOIN SANKHYA.TGFITE ITE ON ITE.NUNOTA = CAB.NUNOTA
-LEFT JOIN SANKHYA.TGFPRO PRO ON PRO.CODPROD = ITE.CODPROD
-WHERE CAB.CODEMP = 1
-  AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
-  AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-  AND CAB.TIPMOV = 'P'
-  AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-  AND CAB.STATUSNOTA IN ('A','P','L')
-GROUP BY TO_CHAR(CAB.DTNEG,'YYYY-MM'), CAB.CODPARC, NVL(CAB.CODVEND,-1),
-         NVL(TRIM(PRO.AD_TIPOLOGIA),'(SEM TIPOLOGIA)'),NVL(ITE.CODVOL,'(SEM UNIDADE)')
-ORDER BY MES, CLIENTE, TIPOLOGIA, UNIDADE
+WITH parametros_periodo AS
+ (SELECT DATE '${haialaAno}-01-01' AS dt_inicio,
+         DATE '${haialaAnoSeguinte}-01-01' AS dt_inicio_ano_seguinte,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS dt_fim_exclusivo
+    FROM dual),
+itens_pedido AS
+ (SELECT trunc(cab.dtneg, 'MM') AS mes_referencia,
+         cab.codparc AS cliente,
+         nvl(cab.codvend, -1) AS representante,
+         nvl(TRIM(pro.ad_tipologia), '(SEM TIPOLOGIA)') AS tipologia,
+         nvl(ite.codvol, '(SEM UNIDADE)') AS unidade,
+         nvl(ite.qtdneg, 0) AS quantidade,
+         nvl(ite.qtdentregue, 0) AS entregue,
+         nvl(ite.qtdconferida, 0) AS conferido,
+         CASE
+            WHEN ite.qtdconferida > 0 THEN
+             (((nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)) / ite.qtdneg) * ite.qtdentregue)
+            ELSE
+             (nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0))
+         END AS valor_comercial,
+         cab.nunota AS nunota
+    FROM sankhya.tgfcab cab
+   INNER JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+    LEFT JOIN sankhya.tgfpro pro
+      ON pro.codprod = ite.codprod
+   CROSS JOIN parametros_periodo par
+   WHERE cab.codemp = 1
+     AND cab.dtneg >= par.dt_inicio
+     AND cab.dtneg < par.dt_fim_exclusivo
+     AND cab.tipmov = 'P'
+     AND ite.qtdconferida > 0
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L'))
+SELECT to_char(mes_referencia, 'YYYY-MM') AS mes,
+       cliente,
+       representante,
+       tipologia,
+       unidade,
+       SUM(quantidade) AS quantidade,
+       SUM(entregue) AS entregue,
+       SUM(valor_comercial) AS valor_comercial,
+       SUM(conferido) AS corte,
+       COUNT(DISTINCT nunota) AS pedidos
+  FROM itens_pedido
+ GROUP BY mes_referencia,
+          cliente,
+          representante,
+          tipologia,
+          unidade
+ ORDER BY mes,
+          cliente,
+          tipologia,
+          unidade
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(34,"Q483");</script>
@@ -7810,54 +9168,104 @@ ORDER BY MES, CLIENTE, TIPOLOGIA, UNIDADE
 <!-- v5.3.3.1: Classificacao real SKU > grupo > ancestral por TGFGRU. -->
 <c:catch var="haialaFalhaQ533">
 <snk:query var="haialaQ533">
-WITH GRUPOS_04_REGULARES AS (
-  SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-  START WITH G.CODGRUPOPROD=40000000
-  CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD=G.CODGRUPAI
+WITH grupos_04_regulares AS
+ (SELECT grupo.codgrupoprod
+    FROM sankhya.tgfgru grupo
+   START WITH grupo.codgrupoprod = 40000000
+  CONNECT BY nocycle PRIOR grupo.codgrupoprod = grupo.codgrupai
   MINUS
-  SELECT E.CODGRUPOPROD FROM SANKHYA.TGFGRU E
-  START WITH E.CODGRUPOPROD=40209000
-  CONNECT BY NOCYCLE PRIOR E.CODGRUPOPROD=E.CODGRUPAI
-), ARVORE_FAMILIA AS (
-    SELECT CONNECT_BY_ROOT G.CODGRUPOPROD AS RAIZ,
-           G.CODGRUPOPROD
-    FROM SANKHYA.TGFGRU G
-    START WITH G.CODGRUPOPROD IN (40100000,40200000,40300000)
-    CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD = G.CODGRUPAI
-)
-SELECT CAB.NUNOTA AS PEDIDO_ID,
-       TO_CHAR(CAB.DTNEG,'YYYY-MM-DD') AS DIA,
-       CAB.CODTIPOPER AS OPERACAO,
-       NVL(CAB.CODVEND,-1) AS REPRESENTANTE,
-       CAB.CODPARC AS CLIENTE,
-       ITE.CODPROD AS SKU,
-       CASE AF.RAIZ WHEN 40100000 THEN 'PRIMER'
-                    WHEN 40200000 THEN 'APD'
-                    WHEN 40300000 THEN 'ALUMINIO'
-                    ELSE 'OUTRAS' END AS FAMILIA,
-       NVL(TRIM(PRO.AD_TIPOLOGIA),'(SEM TIPOLOGIA)') AS TIPOLOGIA,
-       SUM(CASE WHEN UPPER(TRIM(ITE.CODVOL))='PC'
-                THEN NVL(ITE.QTDNEG,0) ELSE 0 END) AS QTD_PC,
-       SUM(CASE WHEN UPPER(TRIM(ITE.CODVOL))<>'PC' OR ITE.CODVOL IS NULL
-                THEN 1 ELSE 0 END) AS ITENS_OUTRA_UNIDADE,
-       ROUND(SUM(CASE WHEN UPPER(TRIM(ITE.CODVOL))='PC' THEN NVL(ITE.VLRTOT,0)-NVL(ITE.VLRDESC,0)-NVL(ITE.VLRDESCRAT,0) ELSE 0 END),2) AS VENDAS_PC,
-       ROUND(SUM(NVL(ITE.VLRTOT,0)-NVL(ITE.VLRDESC,0)-NVL(ITE.VLRDESCRAT,0)),2) AS VENDAS_ITEM
-FROM SANKHYA.TGFCAB CAB
-JOIN SANKHYA.TGFITE ITE ON ITE.NUNOTA=CAB.NUNOTA
-JOIN SANKHYA.TGFPRO PRO ON PRO.CODPROD=ITE.CODPROD
-JOIN GRUPOS_04_REGULARES GR ON GR.CODGRUPOPROD=PRO.CODGRUPOPROD
-LEFT JOIN ARVORE_FAMILIA AF ON AF.CODGRUPOPROD=PRO.CODGRUPOPROD
-WHERE CAB.CODEMP=1
-  AND CAB.DTNEG>=DATE '${haialaAno}-01-01'
-  AND CAB.DTNEG<LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-  AND CAB.TIPMOV='P'
-  AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-  AND CAB.STATUSNOTA IN ('A','P','L')
-GROUP BY CAB.NUNOTA,TO_CHAR(CAB.DTNEG,'YYYY-MM-DD'),
-         CAB.CODTIPOPER,NVL(CAB.CODVEND,-1),CAB.CODPARC,
-         ITE.CODPROD,AF.RAIZ,
-         NVL(TRIM(PRO.AD_TIPOLOGIA),'(SEM TIPOLOGIA)')
-ORDER BY DIA,PEDIDO_ID,SKU
+  SELECT grupo_excluido.codgrupoprod
+    FROM sankhya.tgfgru grupo_excluido
+   START WITH grupo_excluido.codgrupoprod = 40209000
+  CONNECT BY nocycle PRIOR grupo_excluido.codgrupoprod = grupo_excluido.codgrupai),
+arvore_familia AS
+ (SELECT connect_by_root grupo.codgrupoprod AS codigo_raiz,
+         grupo.codgrupoprod
+    FROM sankhya.tgfgru grupo
+   START WITH grupo.codgrupoprod IN (40100000, 40200000, 40300000)
+  CONNECT BY nocycle PRIOR grupo.codgrupoprod = grupo.codgrupai),
+parametros_periodo AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicial,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_final
+    FROM dual),
+itens_pedidos AS
+ (SELECT cab.nunota,
+         trunc(cab.dtneg) AS data_pedido,
+         cab.codtipoper,
+         nvl(cab.codvend, -1) AS codvend,
+         cab.codparc,
+         ite.codprod,
+         familia.codigo_raiz,
+         CASE familia.codigo_raiz
+            WHEN 40100000 THEN
+             'PRIMER'
+            WHEN 40200000 THEN
+             'APD'
+            WHEN 40300000 THEN
+             'ALUMINIO'
+            ELSE
+             'OUTRAS'
+         END AS familia,
+         nvl(TRIM(pro.ad_tipologia), '(SEM TIPOLOGIA)') AS tipologia,
+         upper(TRIM(ite.codvol)) AS unidade_venda,
+         CASE
+            WHEN upper(TRIM(ite.codvol)) = 'PC' THEN
+             nvl(ite.qtdneg, 0)
+            ELSE
+             0
+         END AS quantidade_pc,
+         CASE
+            WHEN upper(TRIM(ite.codvol)) <> 'PC' OR ite.codvol IS NULL THEN
+             1
+            ELSE
+             0
+         END AS quantidade_outra_unidade,
+         nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0) AS valor_liquido_item
+    FROM sankhya.tgfcab cab
+   CROSS JOIN parametros_periodo periodo
+   INNER JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   INNER JOIN sankhya.tgfpro pro
+      ON pro.codprod = ite.codprod
+   INNER JOIN grupos_04_regulares grupo
+      ON grupo.codgrupoprod = pro.codgrupoprod
+    LEFT JOIN arvore_familia familia
+      ON familia.codgrupoprod = pro.codgrupoprod
+   WHERE cab.codemp = 1
+     AND cab.dtneg >= periodo.data_inicial
+     AND cab.dtneg < periodo.data_final
+     AND cab.tipmov = 'P'
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L'))
+SELECT pedido.nunota AS pedido_id,
+       to_char(pedido.data_pedido, 'YYYY-MM-DD') AS dia,
+       pedido.codtipoper AS operacao,
+       pedido.codvend AS representante,
+       pedido.codparc AS cliente,
+       pedido.codprod AS sku,
+       pedido.familia,
+       pedido.tipologia,
+       SUM(pedido.quantidade_pc) AS qtd_pc,
+       SUM(pedido.quantidade_outra_unidade) AS itens_outra_unidade,
+       round(SUM(CASE
+                    WHEN pedido.unidade_venda = 'PC' THEN
+                     pedido.valor_liquido_item
+                    ELSE
+                     0
+                 END), 2) AS vendas_pc,
+       round(SUM(pedido.valor_liquido_item), 2) AS vendas_item
+  FROM itens_pedidos pedido
+ GROUP BY pedido.nunota,
+          pedido.data_pedido,
+          pedido.codtipoper,
+          pedido.codvend,
+          pedido.codparc,
+          pedido.codprod,
+          pedido.familia,
+          pedido.tipologia
+ ORDER BY dia,
+          pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(35,"Q533");</script>
@@ -7868,26 +9276,37 @@ ORDER BY DIA,PEDIDO_ID,SKU
 <!-- v5.3.3.14.6.4: devolucoes comerciais TOP 1200/1201/1209/9200 aprovadas; referencia da versao em TGFTOP. -->
 <c:catch var="haialaFalhaQ535D">
 <snk:query var="haialaQ535D">
-SELECT C.NUNOTA AS DEV_ID,
-       TO_CHAR(C.DTNEG, 'YYYY-MM-DD') AS DIA,
-       C.CODTIPOPER AS OPERACAO,
-       NVL(C.CODVEND,-1) AS REPRESENTANTE,
-       C.CODPARC AS CLIENTE,
-       NVL(P.CODVEND,-1) AS RESPONSAVEL_ATUAL,
-       NVL(U.UF,'(SEM UF)') AS UF,
-       ROUND(NVL(C.VLRNOTA,0)-NVL(C.VLRSUBST,0),2) AS DEVOLUCAO_RS
-FROM SANKHYA.TGFCAB C
-INNER JOIN SANKHYA.TGFTOP TOP ON TOP.CODTIPOPER=C.CODTIPOPER AND TOP.DHALTER=C.DHTIPOPER
-LEFT JOIN SANKHYA.TGFPAR P ON P.CODPARC=C.CODPARC
-LEFT JOIN SANKHYA.TSICID CID ON CID.CODCID=P.CODCID
-LEFT JOIN SANKHYA.TSIUFS U ON U.CODUF=CID.UF
-WHERE C.CODEMP=1
-  AND C.TIPMOV='D'
-  AND C.CODTIPOPER IN (1200,1201,1209,9200)
-  AND C.STATUSNOTA IN ('A','P','L')
-  AND C.DTNEG>=DATE '${haialaAno}-01-01'
-  AND C.DTNEG<LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-ORDER BY DIA, DEV_ID
+WITH parametros_periodo AS
+ (SELECT DATE '${haialaAno}-01-01' AS dt_inicio,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS dt_fim
+    FROM dual)
+SELECT cab.nunota AS dev_id,
+       to_char(cab.dtneg, 'YYYY-MM-DD') AS dia,
+       cab.codtipoper AS operacao,
+       nvl(cab.codvend, -1) AS representante,
+       cab.codparc AS cliente,
+       nvl(par.codvend, -1) AS responsavel_atual,
+       nvl(ufs.uf, '(SEM UF)') AS uf,
+       round(nvl(cab.vlrnota, 0) - nvl(cab.vlrsubst, 0), 2) * -1 AS devolucao_rs
+  FROM sankhya.tgfcab cab
+ CROSS JOIN parametros_periodo prm
+ INNER JOIN sankhya.tgftop top
+    ON top.codtipoper = cab.codtipoper
+   AND top.dhalter = cab.dhtipoper
+  LEFT JOIN sankhya.tgfpar par
+    ON par.codparc = cab.codparc
+  LEFT JOIN sankhya.tsicid cid
+    ON cid.codcid = par.codcid
+  LEFT JOIN sankhya.tsiufs ufs
+    ON ufs.coduf = cid.uf
+ WHERE cab.codemp = 1
+   AND cab.tipmov = 'D'
+   AND cab.codtipoper IN (1200, 1201, 1209, 9200)
+   AND cab.statusnota IN ('A', 'P', 'L')
+   AND cab.dtneg >= prm.dt_inicio
+   AND cab.dtneg < prm.dt_fim
+ ORDER BY dia,
+          dev_id
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(36,"Q535D");</script>
@@ -7897,31 +9316,47 @@ ORDER BY DIA, DEV_ID
 <!-- v5.3.3.9: prazo financeiro ponderado preliminar por valor de parcela. Consulta isolada, nao altera Q43/Q471. -->
 <c:catch var="haialaFalhaQ534P">
 <snk:query var="haialaQ534P">
-WITH BASE_PEDIDOS AS (
- SELECT C.NUNOTA,C.DTNEG
- FROM SANKHYA.TGFCAB C
- WHERE C.CODEMP=1
-   AND C.TIPMOV='P'
-   AND C.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-   AND C.STATUSNOTA IN ('A','P','L')
-   AND C.DTNEG>=DATE '${haialaAno}-01-01'
-   AND C.DTNEG<LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-), PRAZO AS (
- SELECT B.NUNOTA,
-        COUNT(F.NUFIN) AS PARCELAS_VALIDAS,
-        SUM(NVL(F.VLRDESDOB,0)) AS VALOR_PARCELAS,
-        SUM((TRUNC(F.DTVENC)-TRUNC(B.DTNEG))*NVL(F.VLRDESDOB,0)) AS DIAS_X_VALOR
- FROM BASE_PEDIDOS B
- JOIN SANKHYA.TGFFIN F ON F.NUNOTA=B.NUNOTA
- WHERE F.RECDESP=1
-   AND F.DTVENC IS NOT NULL
-   AND NVL(F.VLRDESDOB,0)>0
- GROUP BY B.NUNOTA
-)
-SELECT NUNOTA, PARCELAS_VALIDAS, ROUND(VALOR_PARCELAS,2) AS VALOR_PARCELAS,
-       DIAS_X_VALOR
-FROM PRAZO
-ORDER BY NUNOTA
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicial,
+         DATE '${haialaAnoSeguinte}-01-01' AS data_ano_seguinte,
+         trunc(SYSDATE) + 1 AS data_amanha
+    FROM dual),
+pedidos_elegiveis AS
+ (SELECT cab.nunota,
+         cab.dtneg
+    FROM sankhya.tgfcab cab
+   CROSS JOIN parametros par
+   WHERE cab.codemp = 1
+     AND cab.tipmov = 'P'
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.dtneg >= par.data_inicial
+     AND cab.dtneg < least(par.data_amanha, par.data_ano_seguinte)),
+parcelas_financeiras AS
+ (SELECT ped.nunota,
+         ped.dtneg,
+         fin.nufin,
+         fin.dtvenc,
+         nvl(fin.vlrdesdob, 0) AS vlrdesdob
+    FROM pedidos_elegiveis ped
+   INNER JOIN sankhya.tgffin fin
+      ON fin.nunota = ped.nunota
+   WHERE fin.recdesp = 1
+     AND fin.dtvenc IS NOT NULL
+     AND nvl(fin.vlrdesdob, 0) > 0),
+agregacao_prazos AS
+ (SELECT par.nunota,
+         COUNT(par.nufin) AS parcelas_validas,
+         SUM(par.vlrdesdob) AS valor_parcelas,
+         SUM((trunc(par.dtvenc) - trunc(par.dtneg)) * par.vlrdesdob) AS dias_x_valor
+    FROM parcelas_financeiras par
+   GROUP BY par.nunota)
+SELECT pra.nunota,
+       pra.parcelas_validas,
+       round(pra.valor_parcelas, 2) AS valor_parcelas,
+       pra.dias_x_valor
+  FROM agregacao_prazos pra
+ ORDER BY pra.nunota
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(37,"Q534P");</script>
@@ -7930,63 +9365,60 @@ ORDER BY NUNOTA
 <!-- v6.1.24: OC e frete conforme sintaxe fornecida pela TI, recorte ano selecionado. -->
 <c:catch var="haialaFalhaQ622Frete">
 <snk:query var="haialaQ622Frete">
-WITH
-PARAMETROS AS (
- SELECT TO_DATE('${haialaAno}-01-01','YYYY-MM-DD') AS DT_ANO FROM DUAL
-),
-MESES AS (
- SELECT LEVEL AS NR_MES, ADD_MONTHS(P.DT_ANO, LEVEL-2) AS DT_INICIO
- FROM PARAMETROS P CONNECT BY LEVEL <= 14
-),
-FRETE_POR_CARGA_MES AS (
- SELECT M.NR_MES, CAB.ORDEMCARGA,
-        SUM(ITE.AD_VLRTOTFRETE) AS FRETE_MENSAL
- FROM MESES M
- INNER JOIN SANKHYA.TGFCAB CAB
-  ON CAB.DTNEG >= M.DT_INICIO
- AND CAB.DTNEG < ADD_MONTHS(M.DT_INICIO, 1)
- INNER JOIN SANKHYA.TGFORD ORD
-  ON ORD.ORDEMCARGA = CAB.ORDEMCARGA
- AND ORD.AD_CARGAHAIALA = 1
- INNER JOIN SANKHYA.TGFITE ITE
-  ON ITE.NUNOTA = CAB.NUNOTA
- WHERE CAB.TIPMOV = 'V'
-   AND CAB.ORDEMCARGA > 0
-   AND CAB.NUMNOTA > 0
- GROUP BY M.NR_MES, CAB.ORDEMCARGA
-),
-CARGAS AS (
- SELECT ORDEMCARGA, SUM(FRETE_MENSAL) AS FRETE_TOTAL
- FROM FRETE_POR_CARGA_MES GROUP BY ORDEMCARGA
-),
-PRESENCA AS (
- SELECT C.ORDEMCARGA,C.FRETE_TOTAL,M.NR_MES,
-        CASE WHEN F.ORDEMCARGA IS NOT NULL THEN 1 ELSE 0 END AS PRESENTE
- FROM CARGAS C CROSS JOIN MESES M
- LEFT JOIN FRETE_POR_CARGA_MES F
-  ON F.ORDEMCARGA=C.ORDEMCARGA AND F.NR_MES=M.NR_MES
-),
-COMPARACAO AS (
- SELECT P.*, LAG(P.PRESENTE,1,0) OVER (
-  PARTITION BY P.ORDEMCARGA ORDER BY P.NR_MES
- ) AS PRESENTE_ANTERIOR
- FROM PRESENCA P
-),
-RESULTADO AS (
- SELECT C.NR_MES-1 AS MES,
-  SUM(CASE WHEN C.PRESENTE>C.PRESENTE_ANTERIOR THEN 1 ELSE 0 END) AS QTE_OC,
-  SUM(CASE WHEN C.PRESENTE>C.PRESENTE_ANTERIOR THEN NVL(C.FRETE_TOTAL,0) ELSE 0 END) AS FRETE_RS
- FROM COMPARACAO C
- WHERE C.NR_MES BETWEEN 2 AND 13
- GROUP BY C.NR_MES
-)
-SELECT M.NR_MES-1 AS MES,
-       NVL(R.QTE_OC,0) AS QTE_OC,
-       ROUND(NVL(R.FRETE_RS,0),2) AS FRETE_RS
-FROM MESES M
-LEFT JOIN RESULTADO R ON R.MES=M.NR_MES-1
-WHERE M.NR_MES BETWEEN 2 AND 13
-ORDER BY MES
+WITH parametros AS
+ (SELECT to_date('${haialaAno}-01-01', 'YYYY-MM-DD') AS dt_ano FROM dual),
+calendario_meses AS
+ (SELECT LEVEL AS nr_mes,
+         add_months(p.dt_ano, LEVEL - 2) AS dt_inicio
+    FROM parametros p
+  CONNECT BY LEVEL <= 14),
+frete_por_carga_mes AS
+ (SELECT m.nr_mes,
+         cab.ordemcarga,
+         SUM(ite.ad_vlrtotfrete) AS frete_mensal
+    FROM calendario_meses m
+   INNER JOIN sankhya.tgfcab cab
+      ON cab.dtneg >= m.dt_inicio
+     AND cab.dtneg < add_months(m.dt_inicio, 1)
+   INNER JOIN sankhya.tgford ord
+      ON ord.ordemcarga = cab.ordemcarga
+     AND ord.ad_cargahaiala = 1
+   INNER JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   WHERE cab.tipmov = 'V'
+     AND cab.ordemcarga > 0
+     AND cab.numnota > 0
+   GROUP BY m.nr_mes,
+            cab.ordemcarga),
+frete_total_por_carga AS
+ (SELECT f.ordemcarga,
+         SUM(f.frete_mensal) AS frete_total
+    FROM frete_por_carga_mes f
+   GROUP BY f.ordemcarga),
+primeira_ocorrencia AS
+ (SELECT f.ordemcarga,
+         f.nr_mes,
+         t.frete_total,
+         row_number() over (PARTITION BY f.ordemcarga ORDER BY f.nr_mes) AS rn
+    FROM frete_por_carga_mes f
+   INNER JOIN frete_total_por_carga t
+      ON t.ordemcarga = f.ordemcarga),
+resultado_mensal AS
+ (SELECT p.nr_mes - 1 AS mes,
+         COUNT(*) AS qte_oc,
+         SUM(nvl(p.frete_total, 0)) AS frete_rs
+    FROM primeira_ocorrencia p
+   WHERE p.rn = 1
+     AND p.nr_mes BETWEEN 2 AND 13
+   GROUP BY p.nr_mes)
+SELECT m.nr_mes - 1 AS mes,
+       nvl(r.qte_oc, 0) AS qte_oc,
+       round(nvl(r.frete_rs, 0), 2) AS frete_rs
+  FROM calendario_meses m
+  LEFT JOIN resultado_mensal r
+    ON r.mes = m.nr_mes - 1
+ WHERE m.nr_mes BETWEEN 2 AND 13
+ ORDER BY mes
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(38,"Frete e ordens de carga");</script>
