@@ -39,3 +39,110 @@ AJUSTE DE COMPATIBILIDADE JSP - FORMATAÇÃO PT-BR
 - Foram removidas as dependências adicionais das taglibs JSTL fmt e functions; permanece somente a taglib core_rt já utilizada pelo componente.
 - A intenção é evitar erro HTTP 500 na tradução/compilação JSP em ambientes Sankhya que não disponibilizam essas taglibs adicionais.
 - Os números permanecem com formatação pt-BR no navegador; códigos/identificadores continuam sem formatação numérica.
+
+CORREÇÃO DEFINITIVA DA ORDEM DA GRADE (05/12/2026)
+- A grade HTML não utiliza mais a ordem de iteração do Map retornado pelo Sankhya.
+- O JSP mantém uma lista explícita com as 142 colunas na ordem solicitada.
+- Cabeçalho e células de cada registro percorrem a mesma lista, garantindo alinhamento entre título e valor.
+- Os campos P01_NUNOTA até P20_NUNOTA continuam ocultos; não fazem parte da lista visível.
+- A ordem foi conferida contra os aliases do SELECT final: todas as 142 colunas solicitadas existem e não há nomes repetidos.
+- O tratamento visual do Farol e a formatação numérica pt-BR foram preservados.
+
+
+TOTALIZAÇÃO DINÂMICA NO RODAPÉ (05/12/2026)
+- Incluída uma linha TOTAL no rodapé da grade.
+- Os totais são calculados no navegador usando somente as linhas retornadas pela consulta após aplicar os filtros de Ordem de Carga e Situação.
+- Colunas totalizadas: Pendente, Estoque, Estoque SA, Est PINT, Est.Defeito, Dif +, Dif -, Vlr.Item, Frete, Est Minimo e QTD_nn, MT3_nn e FRT_nn (01 a 30).
+- Colunas sem valores numéricos permanecem vazias na linha de totalização.
+- Valores seguem a formatação pt-BR; campos monetários exibem duas casas decimais.
+- A totalização não altera a consulta SQL nem os valores individuais das linhas.
+- A soma é refeita a cada carregamento da grade após aplicar uma nova seleção de filtros.
+
+DETALHAMENTO POR PRODUTO (05/12/2026)
+- A linha da grade principal pode ser selecionada com clique ou teclado (Enter/Espaço).
+- Ao selecionar uma linha, o dashboard envia o CODPROD junto com as Ordens de Carga e Situação marcadas.
+- Abaixo da grade principal é exibida uma segunda tabela com parceiro, cidade/UF, data, NUNOTA, produto, quantidade pendente, m³, valor e frete.
+- O detalhamento reutiliza os filtros efetivamente enviados ao dashboard e restringe o resultado ao código do produto selecionado.
+- Ao aplicar novos filtros, a seleção anterior de produto é limpa; ao clicar em outro produto, o detalhamento é substituído.
+- O cálculo do valor usa NULLIF(qtdneg, 0) para evitar divisão por zero.
+- O carregamento é feito no servidor pelo snk:query após o POST do formulário. Não foi possível executar a página no Tomcat/Sankhya neste ambiente; validar a execução e o comportamento no ambiente de TESTE.
+
+
+NOVA TABELA - RESUMO DE PEDIDOS POR ORDEM DE CARGA E SITUAÇÃO (07/12/2026)
+- Incluída uma tabela abaixo do detalhamento existente.
+- A consulta utiliza exatamente as Ordens de Carga selecionadas no filtro P_OC e as situações selecionadas no filtro SIT.
+- A tabela consolida por NUNOTA, TOP, parceiro, tabela de preço e cidade/UF, exibindo Total M³, Valor Nota e Valor Frete.
+- O resumo é independente da seleção de produto; basta que a consulta principal retorne registros.
+- O cálculo do valor dos itens utiliza NULLIF(qtdneg, 0), evitando divisão por zero.
+- Valores de volume e financeiros recebem formatação pt-BR no navegador.
+- A consulta JSP usa as listas validadas pelo servidor (${ocSql} e ${sitSql}), sem concatenar parâmetros recebidos diretamente.
+- Não foi possível executar o JSP no Tomcat/Sankhya neste ambiente; validar a consulta e a renderização no ambiente TESTE.
+
+
+FORMATAÇÃO E TOTALIZAÇÃO DO RESUMO (08/12/2026)
+- Valores numéricos das grades seguem o padrão português do Brasil (pt-BR), com ponto para milhar e vírgula para decimais.
+- Valores negativos ficam destacados em vermelho, inclusive nas linhas de totalização.
+- Na tabela "Resumo de pedidos por Ordem de Carga e Situação", foi incluída uma linha TOTAL no rodapé somando as colunas Total M³, Valor Nota e Valor Frete.
+- A soma considera todas as linhas retornadas para os filtros P_OC e SIT aplicados.
+- A consulta SQL e os critérios de filtragem foram preservados; a totalização é feita no navegador.
+
+
+CORREÇÃO VISUAL (08/12/2026)
+- CSS incorporado diretamente no JSP por include relativo, evitando falha de resolução do BASE_FOLDER no Gadget.
+- Mantidos filtros, consultas e tabelas existentes.
+- Corrigida totalização do resumo usando as posições/aliases reais TOTALM3, VLRNOTA e VLRFRETE.
+- Linha TOTAL GERAL soma M³, Valor Nota e Valor Frete; números formatados em pt-BR e negativos em vermelho.
+
+
+CORREÇÃO DE ESTILIZAÇÃO - 08/12/2026
+- O CSS foi incorporado diretamente no bloco <style> do dashboard_ordens_carga.jsp.
+- Não depende mais de caminho relativo, BASE_FOLDER ou requisição separada de dashboard.css.
+- O arquivo css/dashboard.css foi mantido no pacote como cópia de referência.
+- Consultas SQL, parâmetros P_OC/SIT, filtros e regras funcionais foram preservados.
+- A publicação deve substituir o JSP e os demais arquivos do pacote no mesmo componente HTML5.
+
+
+NOVA TABELA DE ITENS DO PEDIDO POR NUNOTA - 08/12/2026
+- Cada linha da tabela "Resumo de pedidos por Ordem de Carga e Situação" agora pode ser selecionada.
+- Ao selecionar uma linha, o Gadget envia a NUNOTA pelo formulário POST e mantém P_OC/SIT.
+- A NUNOTA é validada no servidor como valor numérico antes de ser usada na consulta.
+- A nova tabela "Itens pendentes do pedido" é exibida abaixo do resumo e lista CODPROD, DESCRPROD, M3, QTDNEG pendente, VLRTOT e VLRFRETE.
+- A consulta usa a regra informada, com NULLIF(qtdneg, 0) na divisão para evitar ORA-01476 por divisão por zero.
+- Valores são formatados em pt-BR; valores negativos são destacados em vermelho.
+- A seleção da linha fica destacada visualmente.
+- A tabela só é consultada/exibida depois que uma NUNOTA for selecionada.
+
+
+TOTALIZAÇÃO DA TABELA DE ITENS PENDENTES POR NUNOTA - 08/12/2026
+- Adicionada linha TOTAL no rodapé da tabela "Itens pendentes do pedido".
+- Soma das colunas M³, Qtd. Pendente, Valor Pendente e Frete Pendente.
+- Os totais seguem a formatação pt-BR; totais negativos ficam em vermelho.
+- A soma considera todos os itens retornados para a NUNOTA selecionada.
+- Consulta SQL e critérios de seleção foram preservados.
+
+CORREÇÃO DA TOTALIZAÇÃO NO DETALHAMENTO DA NUNOTA - 08/12/2026
+- Corrigida a função JavaScript que processa a tabela "Itens pendentes do pedido".
+- Agora o rodapé da tabela apresenta TOTAL para M³, Qtd. Pendente, Valor Pendente e Frete Pendente.
+- Os valores são somados a partir de todas as linhas retornadas pela consulta da NUNOTA selecionada.
+- Mantida a formatação pt-BR e o destaque vermelho para valores negativos.
+- O rodapé é recriado a cada carregamento para evitar duplicidade.
+- Consultas SQL, filtros e demais tabelas permanecem inalterados.
+
+
+EVOLUÇÃO VISUAL - LAYOUT HÍBRIDO / DENSIDADE EQUILIBRADA
+- Atualizado o cabeçalho para visual moderno com hierarquia e contraste aprimorados.
+- Incluídos quatro cards de indicadores: quantidade de pedidos, M³, valor das notas e valor dos fretes.
+- Indicadores calculados no navegador a partir das linhas da tabela Resumo de pedidos por Ordem de Carga e Situação; não altera consultas ou regras Oracle.
+- Atualizada a apresentação de tabelas, cabeçalhos, linhas alternadas, seleção de pedidos e rodapés de totalização.
+- Layout responsivo para desktop, notebook, tablet e telas menores, com rolagem horizontal localizada nas tabelas largas.
+- Mantidos filtros P_OC e SIT, seleção por produto, seleção por NUNOTA, detalhamentos e totalizações existentes.
+- Mantidas consultas SQL, parâmetros, regras de negócio e integração JSP/Sankhya.
+- JavaScript validado com Node.js --check.
+
+AJUSTE DE LAYOUT - RESUMO E ITENS PENDENTES LADO A LADO - 08/12/2026
+- A tabela "Itens pendentes do pedido" foi reposicionada à direita da tabela "Resumo de pedidos por Ordem de Carga e Situação" quando uma NUNOTA é selecionada.
+- No desktop, o resumo ocupa aproximadamente 58% da área e os itens pendentes 42%.
+- Sem NUNOTA selecionada, o resumo utiliza toda a largura disponível.
+- Em telas com largura menor, os painéis são empilhados para preservar a leitura e evitar sobreposição.
+- As tabelas mantêm rolagem horizontal própria quando suas colunas excedem a largura do painel.
+- Mantidos os filtros P_OC e SIT, seleção de NUNOTA, consultas SQL, totalizadores, formatação pt-BR e destaques de valores negativos.

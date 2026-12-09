@@ -761,9 +761,9 @@ tributos_devolucoes AS
      AND din.tipo = 0
      AND din.codimp IN (1, 6, 7)
    GROUP BY din.nunota,
-            din.sequencia)/*,
+            din.sequencia),
 documentos_filtrados AS
- (*/SELECT to_char(cab.dtneg, 'YYYY-MM-DD') AS dia,
+ (SELECT to_char(cab.dtneg, 'YYYY-MM-DD') AS dia,
          top.ad_grupo AS grupo,
          cab.tipmov,
          cab.codtipoper AS operacao,
@@ -866,67 +866,155 @@ SELECT dia,
      se ausente, primeiro custo posterior imediato. N/D apenas sem TGFCUS valido. Vinculo D->V unico. -->
 <c:catch var="haialaFalhaQ619CustoDevolucao">
 <snk:query var="haialaQ619CustoDevolucao">
-WITH ELEGIVEL AS (
- SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
- START WITH G.CODGRUPOPROD=40000000
- CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD=G.CODGRUPAI
-), EXCECAO AS (
- SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
- START WITH G.CODGRUPOPROD=40209000
- CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD=G.CODGRUPAI
-), DEV_ITENS AS (
- SELECT C.NUNOTA, C.DTNEG, C.CODTIPOPER, I.SEQUENCIA, I.CODPROD,
-        NVL(I.QTDNEG,0) AS QTD, NVL(I.VLRTOT,0)-NVL(I.VLRDESC,0)-NVL(I.VLRDESCRAT,0) AS VLC
- FROM SANKHYA.TGFCAB C
- JOIN SANKHYA.TGFTOP T ON T.CODTIPOPER=C.CODTIPOPER AND T.DHALTER=C.DHTIPOPER
- JOIN SANKHYA.TGFITE I ON I.NUNOTA=C.NUNOTA
- JOIN SANKHYA.TGFPRO P ON P.CODPROD=I.CODPROD
- WHERE C.CODEMP=1 AND C.TIPMOV='D' AND T.AD_GRUPO=5
- AND C.STATUSNOTA IN ('A','P','L')
- AND C.DTNEG>=DATE '${haialaAno}-01-01'
- AND C.DTNEG<LEAST(TRUNC(SYSDATE)+1,DATE '${haialaAnoSeguinte}-01-01')
- AND P.CODGRUPOPROD IN (SELECT CODGRUPOPROD FROM ELEGIVEL)
- AND P.CODGRUPOPROD NOT IN (SELECT CODGRUPOPROD FROM EXCECAO)
-), VINCULOS AS (
- SELECT DISTINCT V.NUNOTA,V.SEQUENCIA,V.NUNOTAORIG,V.SEQUENCIAORIG
- FROM SANKHYA.TGFVAR V
- JOIN DEV_ITENS D ON D.NUNOTA=V.NUNOTA AND D.SEQUENCIA=V.SEQUENCIA
-), CONFERENCIA AS (
- SELECT D.NUNOTA, D.SEQUENCIA, D.CODPROD, D.DTNEG, D.QTD, D.VLC,
-        CASE WHEN NF.TIPMOV='V' AND NF.CODEMP=1 AND O.CODPROD=D.CODPROD THEN 1 ELSE 0 END AS VINCULO_VALIDO,
-        CASE WHEN NF.TIPMOV='V' AND NF.CODEMP=1 AND O.CODPROD=D.CODPROD THEN O.QTDNEG END AS QTD_ORIG,
-        CASE WHEN NF.TIPMOV='V' AND NF.CODEMP=1 AND O.CODPROD=D.CODPROD THEN CUS.CUSSEMICM END AS CUS_UNIT
- FROM DEV_ITENS D
- LEFT JOIN VINCULOS V ON V.NUNOTA=D.NUNOTA AND V.SEQUENCIA=D.SEQUENCIA
- LEFT JOIN SANKHYA.TGFITE O ON O.NUNOTA=V.NUNOTAORIG AND O.SEQUENCIA=V.SEQUENCIAORIG
- LEFT JOIN SANKHYA.TGFCAB NF ON NF.NUNOTA=O.NUNOTA
- OUTER APPLY (
-  SELECT C.CUSSEMICM
-  FROM SANKHYA.TGFCUS C
-  WHERE C.CODPROD=O.CODPROD AND C.CODEMP=NF.CODEMP AND C.CUSSEMICM>0
-  ORDER BY CASE WHEN C.DTATUAL<TRUNC(NF.DTNEG,'MM') THEN 0
-                WHEN C.DTATUAL<TRUNC(NF.DTNEG)+1 THEN 1
-                ELSE 2 END,
-           CASE WHEN C.DTATUAL<TRUNC(NF.DTNEG)+1 THEN C.DTATUAL END DESC,
-           CASE WHEN C.DTATUAL>=TRUNC(NF.DTNEG)+1 THEN C.DTATUAL END ASC,
-           C.DHALTER DESC, C.CODLOCAL DESC, C.CONTROLE DESC
-  FETCH FIRST 1 ROW ONLY
- ) CUS
-)
-SELECT TO_CHAR(DTNEG,'YYYY-MM-DD') AS DIA, NUNOTA AS DOCUMENTO, CODPROD AS SKU,
-       COUNT(DISTINCT SEQUENCIA) AS ITENS_DEV,
-       ROUND(SUM(CASE WHEN RN=1 THEN QTD ELSE 0 END),6) AS QTD_DEV,
-       ROUND(SUM(CASE WHEN RN=1 THEN VLC ELSE 0 END),2) AS VLC_DEV,
-       SUM(VINCULO_VALIDO) AS VINCULOS_VALIDOS,
-       SUM(CASE WHEN VINCULO_VALIDO=1 AND CUS_UNIT>0 THEN 1 ELSE 0 END) AS LINHAS_COM_CUSTO,
-       SUM(CASE WHEN VINCULO_VALIDO=1 AND QTD>NVL(QTD_ORIG,0) THEN 1 ELSE 0 END) AS QTD_EXCEDE,
-       ROUND(SUM(CASE WHEN VINCULO_VALIDO=1 AND CUS_UNIT>0 THEN QTD*CUS_UNIT ELSE 0 END),6) AS CUSTO_REF
-FROM (
- SELECT X.*, ROW_NUMBER() OVER (PARTITION BY NUNOTA,SEQUENCIA ORDER BY VINCULO_VALIDO DESC) AS RN
- FROM CONFERENCIA X
-)
-GROUP BY TO_CHAR(DTNEG,'YYYY-MM-DD'),NUNOTA,CODPROD
-ORDER BY DIA,DOCUMENTO,SKU
+WITH grupos_elegiveis AS
+ (SELECT gru.codgrupoprod
+    FROM sankhya.tgfgru gru
+   START WITH gru.codgrupoprod = 40000000
+  CONNECT BY nocycle PRIOR gru.codgrupoprod = gru.codgrupai),
+grupos_excecao AS
+ (SELECT gru.codgrupoprod
+    FROM sankhya.tgfgru gru
+   START WITH gru.codgrupoprod = 40209000
+  CONNECT BY nocycle PRIOR gru.codgrupoprod = gru.codgrupai),
+parametros AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicial,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_final
+    FROM dual),
+itens_devolucao AS
+ (SELECT cab.nunota,
+         cab.dtneg,
+         cab.codtipoper,
+         ite.sequencia,
+         ite.codprod,
+         (nvl(ite.qtdneg, 0) * -1) AS qtd_devolvida,
+         ((nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0))  * -1) AS valor_liquido
+    FROM sankhya.tgfcab cab
+    JOIN sankhya.tgftop top
+      ON top.codtipoper = cab.codtipoper
+     AND top.dhalter = cab.dhtipoper
+    JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+    JOIN sankhya.tgfpro pro
+      ON pro.codprod = ite.codprod
+   CROSS JOIN parametros par
+   WHERE cab.codemp = 1
+     AND cab.tipmov = 'D'
+     AND top.ad_grupo = 5
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND cab.dtneg >= par.data_inicial
+     AND cab.dtneg < par.data_final
+     AND EXISTS (SELECT 1 FROM grupos_elegiveis ge WHERE ge.codgrupoprod = pro.codgrupoprod)
+     AND NOT EXISTS (SELECT 1 FROM grupos_excecao gx WHERE gx.codgrupoprod = pro.codgrupoprod)),
+vinculos_devolucao AS
+ (SELECT DISTINCT var.nunota,
+                  var.sequencia,
+                  var.nunotaorig,
+                  var.sequenciaorig
+    FROM sankhya.tgfvar var
+    JOIN itens_devolucao dev
+      ON dev.nunota = var.nunota
+     AND dev.sequencia = var.sequencia),
+conferencia_vinculos AS
+ (SELECT dev.nunota,
+         dev.sequencia,
+         dev.codprod,
+         dev.dtneg,
+         dev.qtd_devolvida,
+         dev.valor_liquido,
+         CASE
+            WHEN nf.tipmov = 'V' AND nf.codemp = 1 AND ori.codprod = dev.codprod THEN
+             1
+            ELSE
+             0
+         END AS vinculo_valido,
+         CASE
+            WHEN nf.tipmov = 'V' AND nf.codemp = 1 AND ori.codprod = dev.codprod THEN
+             ori.qtdneg
+         END AS qtd_original,
+         CASE
+            WHEN nf.tipmov = 'V' AND nf.codemp = 1 AND ori.codprod = dev.codprod THEN
+             cus.cussemicm
+         END AS custo_unitario
+    FROM itens_devolucao dev
+    LEFT JOIN vinculos_devolucao vin
+      ON vin.nunota = dev.nunota
+     AND vin.sequencia = dev.sequencia
+    LEFT JOIN sankhya.tgfite ori
+      ON ori.nunota = vin.nunotaorig
+     AND ori.sequencia = vin.sequenciaorig
+    LEFT JOIN sankhya.tgfcab nf
+      ON nf.nunota = ori.nunota
+   OUTER apply (SELECT c.cussemicm
+                 FROM sankhya.tgfcus c
+                WHERE c.codprod = ori.codprod
+                  AND c.codemp = nf.codemp
+                  AND c.cussemicm > 0
+                ORDER BY CASE
+                            WHEN c.dtatual < trunc(nf.dtneg, 'MM') THEN
+                             0
+                            WHEN c.dtatual < trunc(nf.dtneg) + 1 THEN
+                             1
+                            ELSE
+                             2
+                         END,
+                         CASE
+                            WHEN c.dtatual < trunc(nf.dtneg) + 1 THEN
+                             c.dtatual
+                         END DESC,
+                         CASE
+                            WHEN c.dtatual >= trunc(nf.dtneg) + 1 THEN
+                             c.dtatual
+                         END ASC,
+                         c.dhalter DESC,
+                         c.codlocal DESC,
+                         c.controle DESC
+                FETCH FIRST 1 ROW ONLY) cus),
+itens_classificados AS
+ (SELECT conf.*,
+         row_number() over (PARTITION BY conf.nunota, conf.sequencia ORDER BY conf.vinculo_valido DESC) AS rn
+    FROM conferencia_vinculos conf)
+SELECT to_char(trunc(ic.dtneg), 'YYYY-MM-DD') AS dia,
+       ic.nunota AS documento,
+       ic.codprod AS sku,
+       COUNT(DISTINCT ic.sequencia) AS itens_dev,
+       round(SUM(CASE
+                    WHEN ic.rn = 1 THEN
+                     ic.qtd_devolvida
+                    ELSE
+                     0
+                 END), 6) AS qtd_dev,
+       round(SUM(CASE
+                    WHEN ic.rn = 1 THEN
+                     ic.valor_liquido
+                    ELSE
+                     0
+                 END), 2) AS vlc_dev,
+       SUM(ic.vinculo_valido) AS vinculos_validos,
+       SUM(CASE
+              WHEN ic.vinculo_valido = 1 AND ic.custo_unitario > 0 THEN
+               1
+              ELSE
+               0
+           END) AS linhas_com_custo,
+       SUM(CASE
+              WHEN ic.vinculo_valido = 1 AND ic.qtd_devolvida > nvl(ic.qtd_original, 0) THEN
+               1
+              ELSE
+               0
+           END) AS qtd_excede,
+       round(SUM(CASE
+                    WHEN ic.vinculo_valido = 1 AND ic.custo_unitario > 0 THEN
+                     ic.qtd_devolvida * ic.custo_unitario
+                    ELSE
+                     0
+                 END), 6) AS custo_ref
+  FROM itens_classificados ic
+ GROUP BY trunc(ic.dtneg),
+          ic.nunota,
+          ic.codprod
+ ORDER BY dia,
+          documento,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(6,"Custo original das devoluções");</script>
@@ -935,24 +1023,35 @@ ORDER BY DIA,DOCUMENTO,SKU
 <!-- v6.1.35: Q626 removida da execução; auditoria visual descontinuada a pedido. -->
 <c:catch var="haialaFalhaQ616SemItensZero">
 <snk:query var="haialaQ616SemItensZero">
-SELECT TO_CHAR(CAB.DTNEG, 'YYYY-MM-DD') AS DIA,
-       CAB.CODTIPOPER AS OPERACAO,
-       COUNT(DISTINCT CAB.NUNOTA) AS QTD_SEM_ITENS_ZERO
-FROM SANKHYA.TGFCAB CAB
-WHERE CAB.CODEMP = 1
-  AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
-  AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-  AND CAB.TIPMOV = 'P'
-  AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-  AND CAB.STATUSNOTA IN ('A','P','L')
-  AND NVL(CAB.VLRNOTA,0) = 0
-  AND NVL(CAB.VLRSUBST,0) = 0
-  AND NVL(CAB.VLRICMS,0) = 0
-  AND NVL(CAB.VLRDESCTOTITEM,0) = 0
-  AND NOT EXISTS (
-      SELECT 1 FROM SANKHYA.TGFITE ITE WHERE ITE.NUNOTA = CAB.NUNOTA
-  )
-GROUP BY TO_CHAR(CAB.DTNEG, 'YYYY-MM-DD'), CAB.CODTIPOPER
+WITH parametros AS
+ (SELECT to_date('${haialaAno}-01-01', 'YYYY-MM-DD') AS data_inicial,
+         least(trunc(SYSDATE) + 1, to_date('${haialaAnoSeguinte}-01-01', 'YYYY-MM-DD')) AS data_final
+    FROM dual),
+documentos_elegiveis AS
+ (SELECT cab.nunota,
+         cab.dtneg,
+         cab.codtipoper
+    FROM sankhya.tgfcab cab
+   CROSS JOIN parametros par
+   WHERE cab.codemp = 1
+     AND cab.dtneg >= par.data_inicial
+     AND cab.dtneg < par.data_final
+     AND cab.tipmov = 'P'
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L')
+     AND nvl(cab.vlrnota, 0) = 0
+     AND nvl(cab.vlrsubst, 0) = 0
+     AND nvl(cab.vlricms, 0) = 0
+     AND nvl(cab.vlrdesctotitem, 0) = 0
+     AND NOT EXISTS (SELECT 1 FROM sankhya.tgfite ite WHERE ite.nunota = cab.nunota))
+SELECT to_char(doc.dtneg, 'YYYY-MM-DD') AS dia,
+       doc.codtipoper AS operacao,
+       COUNT(DISTINCT doc.nunota) AS qtd_sem_itens_zero
+  FROM documentos_elegiveis doc
+ GROUP BY to_char(doc.dtneg, 'YYYY-MM-DD'),
+          doc.codtipoper
+ ORDER BY to_char(doc.dtneg, 'YYYY-MM-DD'),
+          doc.codtipoper
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(7,"Verificações de itens");</script>
@@ -961,121 +1060,253 @@ GROUP BY TO_CHAR(CAB.DTNEG, 'YYYY-MM-DD'), CAB.CODTIPOPER
 <c:catch var="haialaFalhaQ628ExcecaoMC">
 <snk:query var="haialaQ628ExcecaoMC">
 /* v6.1.32: fonte independente para conciliar itens exclusivos MC com Q539 e Q616. */
-WITH EXCECAO AS (
- SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
- START WITH G.CODGRUPOPROD=40209000
- CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD=G.CODGRUPAI
-)
-SELECT CAB.NUNOTA AS PEDIDO_ID,
- TO_CHAR(CAB.DTNEG,'YYYY-MM-DD') AS DIA,
- CAB.CODTIPOPER AS OPERACAO,
- NVL(CAB.CODVEND,-1) AS REPRESENTANTE,
- CAB.CODPARC AS CLIENTE,
- ITE.CODPROD AS SKU,
- ROUND(SUM(NVL(ITE.VLRTOT,0)-NVL(ITE.VLRDESC,0)-NVL(ITE.VLRDESCRAT,0)),2) AS VLC_EXCECAO
-FROM SANKHYA.TGFCAB CAB
-JOIN SANKHYA.TGFITE ITE ON ITE.NUNOTA=CAB.NUNOTA
-JOIN SANKHYA.TGFPRO PRO ON PRO.CODPROD=ITE.CODPROD
-JOIN EXCECAO E ON E.CODGRUPOPROD=PRO.CODGRUPOPROD
-WHERE CAB.CODEMP=1
- AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
- AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
- AND CAB.TIPMOV='P'
- AND CAB.CODTIPOPER IN (1000,1001,1005,1007,9000,9001)
- AND CAB.STATUSNOTA IN ('A','P','L')
-GROUP BY CAB.NUNOTA,TO_CHAR(CAB.DTNEG,'YYYY-MM-DD'),CAB.CODTIPOPER,
- NVL(CAB.CODVEND,-1),CAB.CODPARC,ITE.CODPROD
-ORDER BY DIA,PEDIDO_ID,SKU
+WITH parametros_periodo AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicial,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_final
+    FROM dual),
+grupos_excepcionais AS
+ (SELECT grupo.codgrupoprod
+    FROM sankhya.tgfgru grupo
+   START WITH grupo.codgrupoprod = 40209000
+  CONNECT BY nocycle PRIOR grupo.codgrupoprod = grupo.codgrupai),
+cabecalhos_filtrados AS
+ (SELECT cab.nunota,
+         cab.dtneg,
+         cab.codtipoper,
+         nvl(cab.codvend, -1) AS representante,
+         cab.codparc
+    FROM sankhya.tgfcab cab
+   CROSS JOIN parametros_periodo periodo
+   WHERE cab.codemp = 1
+     AND cab.dtneg >= periodo.data_inicial
+     AND cab.dtneg < periodo.data_final
+     AND cab.tipmov = 'P'
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L')),
+itens_excepcionais AS
+ (SELECT cab.nunota,
+         trunc(cab.dtneg) AS data_negociacao,
+         cab.codtipoper,
+         cab.representante,
+         cab.codparc,
+         ite.codprod,
+         nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0) AS valor_liquido_item
+    FROM cabecalhos_filtrados cab
+   INNER JOIN sankhya.tgfite ite
+      ON ite.nunota = cab.nunota
+   INNER JOIN sankhya.tgfpro pro
+      ON pro.codprod = ite.codprod
+   INNER JOIN grupos_excepcionais grupo
+      ON grupo.codgrupoprod = pro.codgrupoprod)
+SELECT item.nunota AS pedido_id,
+       to_char(item.data_negociacao, 'YYYY-MM-DD') AS dia,
+       item.codtipoper AS operacao,
+       item.representante,
+       item.codparc AS cliente,
+       item.codprod AS sku,
+       round(SUM(item.valor_liquido_item), 2) AS vlc_excecao
+  FROM itens_excepcionais item
+ GROUP BY item.nunota,
+          item.data_negociacao,
+          item.codtipoper,
+          item.representante,
+          item.codparc,
+          item.codprod
+ ORDER BY dia,
+          pedido_id,
+          sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(8,"Itens especiais de MC");</script>
 <% try { out.flush(); response.flushBuffer(); } catch (Exception haialaProgressFlushIgnored) { } %>
 
 <c:catch var="haialaFalhaQ45">
-<snk:query var="haialaQ45">WITH GRUPOS_04_REGULARES AS (
- SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
- START WITH G.CODGRUPOPROD=40000000
- CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD=G.CODGRUPAI
- MINUS
- SELECT E.CODGRUPOPROD FROM SANKHYA.TGFGRU E
- START WITH E.CODGRUPOPROD=40209000
- CONNECT BY NOCYCLE PRIOR E.CODGRUPOPROD=E.CODGRUPAI
-), ITENS_ELEGIVEIS AS (
- SELECT ITE.NUNOTA,
- SUM(NVL(ITE.VLRTOT,0)-NVL(ITE.VLRDESC,0)-NVL(ITE.VLRDESCRAT,0)) AS VLC,
- SUM(NVL(ITE.VLRSUBST,0)) AS ST,
- SUM(NVL(ITE.VLRICMS,0)) AS ICMS,
- SUM(NVL(ITE.VLRDESC,0)+NVL(ITE.VLRDESCRAT,0)) AS DESCONTOS
- FROM SANKHYA.TGFITE ITE
- JOIN SANKHYA.TGFPRO PRO ON PRO.CODPROD=ITE.CODPROD
- JOIN GRUPOS_04_REGULARES GR ON GR.CODGRUPOPROD=PRO.CODGRUPOPROD
- GROUP BY ITE.NUNOTA
-)
-
-SELECT TO_CHAR(CAB.DTNEG, 'YYYY-MM-DD') AS DIA,
-       CAB.CODTIPOPER AS OPERACAO,
-       NVL(CAB.CODVEND,-1) AS REPRESENTANTE,
-       COUNT(DISTINCT CAB.NUNOTA) AS PEDIDOS,
-       ROUND(SUM(NVL(IE.VLC,0)),2) AS VLC,
-       ROUND(SUM(NVL(IE.ST,0)),2) AS ST,
-       ROUND(SUM(NVL(IE.ICMS,0)),2) AS ICMS,
-       ROUND(SUM(NVL(IE.DESCONTOS,0)),2) AS DESCONTOS
-FROM SANKHYA.TGFCAB CAB
-LEFT JOIN ITENS_ELEGIVEIS IE ON IE.NUNOTA=CAB.NUNOTA
-WHERE CAB.CODEMP = 1
-  AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
-  AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-  AND CAB.TIPMOV = 'P'
-  AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-  AND CAB.STATUSNOTA IN ('A','P','L')
-GROUP BY TO_CHAR(CAB.DTNEG, 'YYYY-MM-DD'), CAB.CODTIPOPER, NVL(CAB.CODVEND,-1)
-ORDER BY DIA, OPERACAO, REPRESENTANTE
+<snk:query var="haialaQ45">
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicio,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_fim
+    FROM dual),
+grupos_produtos_elegiveis AS
+ (SELECT grupo.codgrupoprod
+    FROM sankhya.tgfgru grupo
+   START WITH grupo.codgrupoprod = 40000000
+  CONNECT BY nocycle PRIOR grupo.codgrupoprod = grupo.codgrupai
+  MINUS
+  SELECT grupo_excluido.codgrupoprod
+    FROM sankhya.tgfgru grupo_excluido
+   START WITH grupo_excluido.codgrupoprod = 40209000
+  CONNECT BY nocycle PRIOR grupo_excluido.codgrupoprod = grupo_excluido.codgrupai),
+cabecalhos_elegiveis AS
+ (SELECT cab.nunota,
+         trunc(cab.dtneg) AS data_negociacao,
+         cab.codtipoper,
+         nvl(cab.codvend, -1) AS codrepresentante
+    FROM sankhya.tgfcab cab
+   CROSS JOIN parametros par
+   WHERE cab.codemp = 1
+     AND cab.dtneg >= par.data_inicio
+     AND cab.dtneg < par.data_fim
+     AND cab.tipmov = 'P'
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L')),
+itens_consolidados AS
+ (SELECT nunota,
+         SUM(nvl(valor_liquido, 0)) AS valor_liquido,
+         SUM(nvl(valor_st, 0)) AS valor_st,
+         SUM(nvl(valor_icms, 0)) AS valor_icms,
+         SUM(nvl(valor_descontos, 0)) AS valor_descontos
+    FROM (SELECT ite.nunota,
+                 ite.qtdneg AS qtdneg,
+                 ite.qtdentregue AS qtdentregue,
+                 ite.qtdconferida AS qtdconferida,
+                 (nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)),
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     (((nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     (nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0))
+                 END AS valor_liquido,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrsubst, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlrsubst, 0)
+                 END AS valor_st,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlricms, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlricms, 0)
+                 END AS valor_icms,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0)
+                 END AS valor_descontos
+            FROM cabecalhos_elegiveis cab
+           INNER JOIN sankhya.tgfite ite
+              ON ite.nunota = cab.nunota
+           INNER JOIN sankhya.tgfpro pro
+              ON pro.codprod = ite.codprod
+           INNER JOIN grupos_produtos_elegiveis grupo
+              ON grupo.codgrupoprod = pro.codgrupoprod)
+   GROUP BY nunota)
+SELECT to_char(cab.data_negociacao, 'YYYY-MM-DD') AS dia,
+       cab.codtipoper AS operacao,
+       cab.codrepresentante AS representante,
+       COUNT(DISTINCT cab.nunota) AS pedidos,
+       round(SUM(nvl(ite.valor_liquido, 0)), 2) AS vlc,
+       round(SUM(nvl(ite.valor_st, 0)), 2) AS st,
+       round(SUM(nvl(ite.valor_icms, 0)), 2) AS icms,
+       round(SUM(nvl(ite.valor_descontos, 0)), 2) AS descontos
+  FROM cabecalhos_elegiveis cab
+  LEFT JOIN itens_consolidados ite
+    ON ite.nunota = cab.nunota
+ GROUP BY cab.data_negociacao,
+          cab.codtipoper,
+          cab.codrepresentante
+ ORDER BY dia,
+          operacao,
+          representante
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(9,"Q45");</script>
 <% try { out.flush(); response.flushBuffer(); } catch (Exception haialaProgressFlushIgnored) { } %>
 
 <c:catch var="haialaFalhaQ46">
-<snk:query var="haialaQ46">WITH GRUPOS_04_REGULARES AS (
- SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
- START WITH G.CODGRUPOPROD=40000000
- CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD=G.CODGRUPAI
- MINUS
- SELECT E.CODGRUPOPROD FROM SANKHYA.TGFGRU E
- START WITH E.CODGRUPOPROD=40209000
- CONNECT BY NOCYCLE PRIOR E.CODGRUPOPROD=E.CODGRUPAI
-), ITENS_ELEGIVEIS AS (
- SELECT ITE.NUNOTA,
- SUM(NVL(ITE.VLRTOT,0)-NVL(ITE.VLRDESC,0)-NVL(ITE.VLRDESCRAT,0)) AS VLC,
- SUM(NVL(ITE.VLRSUBST,0)) AS ST,
- SUM(NVL(ITE.VLRICMS,0)) AS ICMS,
- SUM(NVL(ITE.VLRDESC,0)+NVL(ITE.VLRDESCRAT,0)) AS DESCONTOS
- FROM SANKHYA.TGFITE ITE
- JOIN SANKHYA.TGFPRO PRO ON PRO.CODPROD=ITE.CODPROD
- JOIN GRUPOS_04_REGULARES GR ON GR.CODGRUPOPROD=PRO.CODGRUPOPROD
- GROUP BY ITE.NUNOTA
-)
-
-SELECT TO_CHAR(CAB.DTNEG, 'YYYY-MM-DD') AS DIA,
-       CAB.CODTIPOPER AS OPERACAO,
-       NVL(CAB.CODVEND,-1) AS REPRESENTANTE,
-       CAB.CODPARC AS CLIENTE,
-       COUNT(DISTINCT CAB.NUNOTA) AS PEDIDOS,
-       ROUND(SUM(NVL(IE.VLC,0)),2) AS VLC,
-       ROUND(SUM(NVL(IE.ST,0)),2) AS ST,
-       ROUND(SUM(NVL(IE.ICMS,0)),2) AS ICMS,
-       ROUND(SUM(NVL(IE.DESCONTOS,0)),2) AS DESCONTOS
-FROM SANKHYA.TGFCAB CAB
-LEFT JOIN ITENS_ELEGIVEIS IE ON IE.NUNOTA=CAB.NUNOTA
-WHERE CAB.CODEMP = 1
-  AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
-  AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-  AND CAB.TIPMOV = 'P'
-  AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-  AND CAB.STATUSNOTA IN ('A','P','L')
-GROUP BY TO_CHAR(CAB.DTNEG, 'YYYY-MM-DD'),
-         CAB.CODTIPOPER, NVL(CAB.CODVEND,-1), CAB.CODPARC
-ORDER BY DIA, OPERACAO, REPRESENTANTE, CLIENTE
+<snk:query var="haialaQ46">
+WITH parametros AS
+ (SELECT DATE '${haialaAno}-01-01' AS data_inicio,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_fim
+    FROM dual),
+grupos_04_regulares AS
+ (SELECT grupo.codgrupoprod
+    FROM sankhya.tgfgru grupo
+   START WITH grupo.codgrupoprod = 40000000
+  CONNECT BY nocycle PRIOR grupo.codgrupoprod = grupo.codgrupai
+  MINUS
+  SELECT grupo_excluido.codgrupoprod
+    FROM sankhya.tgfgru grupo_excluido
+   START WITH grupo_excluido.codgrupoprod = 40209000
+  CONNECT BY nocycle PRIOR grupo_excluido.codgrupoprod = grupo_excluido.codgrupai),
+notas_filtradas AS
+ (SELECT cab.nunota,
+         cab.dtneg,
+         cab.codtipoper,
+         nvl(cab.codvend, -1) AS representante,
+         cab.codparc
+    FROM sankhya.tgfcab cab
+   CROSS JOIN parametros par
+   WHERE cab.codemp = 1
+     AND cab.dtneg >= par.data_inicio
+     AND cab.dtneg < par.data_fim
+     AND cab.tipmov = 'P'
+     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+     AND cab.statusnota IN ('A', 'P', 'L')),
+itens_agregados AS
+ (SELECT nunota,
+         SUM(vlc) AS vlc,
+         SUM(st) AS st,
+         SUM(icms) AS icms,
+         SUM(descontos) AS descontos
+    FROM (SELECT ite.nunota,
+                 ite.codprod,
+                 ite.qtdneg,
+                 ite.qtdentregue,
+                 ite.qtdconferida,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)
+                 END AS vlc,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrsubst, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlrsubst, 0)
+                 END AS st,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlricms, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlricms, 0)
+                 END AS icms,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0)
+                 END AS descontos
+            FROM notas_filtradas nf
+           INNER JOIN sankhya.tgfite ite
+              ON ite.nunota = nf.nunota
+           INNER JOIN sankhya.tgfpro pro
+              ON pro.codprod = ite.codprod
+           INNER JOIN grupos_04_regulares grupo
+              ON grupo.codgrupoprod = pro.codgrupoprod)
+   GROUP BY nunota)
+SELECT to_char(trunc(nf.dtneg), 'YYYY-MM-DD') AS dia,
+       nf.codtipoper AS operacao,
+       nf.representante,
+       nf.codparc AS cliente,
+       COUNT(DISTINCT nf.nunota) AS pedidos,
+       round(SUM(nvl(ia.vlc, 0)), 2) AS vlc,
+       round(SUM(nvl(ia.st, 0)), 2) AS st,
+       round(SUM(nvl(ia.icms, 0)), 2) AS icms,
+       round(SUM(nvl(ia.descontos, 0)), 2) AS descontos
+  FROM notas_filtradas nf
+  LEFT JOIN itens_agregados ia
+    ON ia.nunota = nf.nunota
+ GROUP BY trunc(nf.dtneg),
+          nf.codtipoper,
+          nf.representante,
+          nf.codparc
+ ORDER BY dia,
+          operacao,
+          representante,
+          cliente
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(10,"Q46");</script>
@@ -1083,48 +1314,148 @@ ORDER BY DIA, OPERACAO, REPRESENTANTE, CLIENTE
 
 <c:catch var="haialaFalhaQ471">
 <snk:query var="haialaQ471">
-WITH GRUPOS_04_REGULARES AS (
-  SELECT G.CODGRUPOPROD FROM SANKHYA.TGFGRU G
-  START WITH G.CODGRUPOPROD=40000000
-  CONNECT BY NOCYCLE PRIOR G.CODGRUPOPROD=G.CODGRUPAI
+WITH parametros AS
+ (SELECT DATE '&haialaAno-01-01' AS data_inicio,
+         least(trunc(SYSDATE) + 1, DATE '&haialaAnoSeguinte-01-01') AS data_fim
+    FROM dual),
+grupos_incluidos AS
+ (SELECT grupo.codgrupoprod
+    FROM sankhya.tgfgru grupo
+   START WITH grupo.codgrupoprod = 40000000
+  CONNECT BY nocycle PRIOR grupo.codgrupoprod = grupo.codgrupai
   MINUS
-  SELECT E.CODGRUPOPROD FROM SANKHYA.TGFGRU E
-  START WITH E.CODGRUPOPROD=40209000
-  CONNECT BY NOCYCLE PRIOR E.CODGRUPOPROD=E.CODGRUPAI
-)
-SELECT CAB.NUNOTA AS PEDIDO_ID,
-       TO_CHAR(CAB.DTNEG,'YYYY-MM-DD') AS DIA,
-       CAB.CODTIPOPER AS OPERACAO,
-       NVL(CAB.CODVEND,-1) AS REPRESENTANTE,
-       CAB.CODPARC AS CLIENTE,
-       ITE.CODPROD AS SKU,
-       NVL(TRIM(PRO.AD_TIPOLOGIA), '(SEM TIPOLOGIA)') AS TIPOLOGIA,
-       ROUND(SUM(NVL(ITE.VLRTOT,0) - NVL(ITE.VLRDESC,0) - NVL(ITE.VLRDESCRAT,0)),2) AS VENDAS_SKU,
-       ROUND(SUM(NVL(ITE.VLRDESC,0) + NVL(ITE.VLRDESCRAT,0)),2) AS DESCONTO_SKU,
-       ROUND(SUM(NVL(ITE.VLRICMS,0)),2) AS ICMS_SKU,
-       ROUND(SUM(NVL(ITE.VLRSUBST,0)),2) AS ST_SKU,
-       ROUND(SUM(NVL(ITE.VLRIPI,0)),2) AS IPI_SKU
-FROM SANKHYA.TGFCAB CAB
-JOIN SANKHYA.TGFITE ITE ON ITE.NUNOTA = CAB.NUNOTA
-JOIN SANKHYA.TGFPRO PRO ON PRO.CODPROD = ITE.CODPROD
-JOIN GRUPOS_04_REGULARES GR ON GR.CODGRUPOPROD=PRO.CODGRUPOPROD
-WHERE CAB.CODEMP = 1
-  AND CAB.DTNEG >= DATE '${haialaAno}-01-01'
-  AND CAB.DTNEG < LEAST(TRUNC(SYSDATE)+1, DATE '${haialaAnoSeguinte}-01-01')
-  AND CAB.TIPMOV = 'P'
-  AND CAB.CODTIPOPER IN (1000, 1001, 1005, 1007, 9000, 9001)
-  AND CAB.STATUSNOTA IN ('A','P','L')
-GROUP BY CAB.NUNOTA, TO_CHAR(CAB.DTNEG,'YYYY-MM-DD'), CAB.CODTIPOPER,
-         NVL(CAB.CODVEND,-1), CAB.CODPARC, ITE.CODPROD,
-         NVL(TRIM(PRO.AD_TIPOLOGIA), '(SEM TIPOLOGIA)')
-ORDER BY DIA, PEDIDO_ID, SKU
+  SELECT grupo_excluido.codgrupoprod
+    FROM sankhya.tgfgru grupo_excluido
+   START WITH grupo_excluido.codgrupoprod = 40209000
+  CONNECT BY nocycle PRIOR grupo_excluido.codgrupoprod = grupo_excluido.codgrupai),
+aliquota_ibs AS
+ (SELECT ibs.pibsuf AS pibs
+    FROM tlfaliqibs ibs
+   WHERE ibs.codtipoper = 0
+     AND ibs.idibs = 1),
+aliquota_cbs AS
+ (SELECT cbs.pcbs AS pcbs
+    FROM tlfaliqcbs cbs
+   WHERE cbs.codtipoper = 0
+     AND cbs.idcbs = 1),
+vendas_agrupadas AS
+ (SELECT pedido_id,
+         data_negociacao,
+         operacao,
+         representante,
+         cliente,
+         sku,
+         qtdneg,
+         qtdentregue,
+         qtdconferida,
+         tipologia,
+         round(SUM(vendas_sku), 2) AS vendas_sku,
+         round(SUM(desconto_sku), 2) AS desconto_sku,
+         round(SUM(icms_sku), 2) AS icms_sku,
+         round(SUM(st_sku), 2) AS st_sku,
+         round(SUM(ipi_sku), 2) AS ipi_sku,
+         round(SUM(vlribs), 2) AS vlribs,
+         round(SUM(vlrcbs), 2) AS vlrcbs
+    FROM (SELECT cab.nunota AS pedido_id,
+                 trunc(cab.dtneg) AS data_negociacao,
+                 cab.codtipoper AS operacao,
+                 nvl(cab.codvend, -1) AS representante,
+                 cab.codparc AS cliente,
+                 ite.codprod AS sku,
+                 ite.qtdneg,
+                 ite.qtdentregue,
+                 ite.qtdconferida,
+                 nvl(TRIM(pro.ad_tipologia), '(SEM TIPOLOGIA)') AS tipologia,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)) / ite.qtdneg) * ite.qtdentregue
+                    ELSE
+                     nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)
+                 END AS vendas_sku,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0)) / ite.qtdneg) * ite.qtdentregue
+                    ELSE
+                     nvl(ite.vlrdesc, 0) + nvl(ite.vlrdescrat, 0)
+                 END AS desconto_sku,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlricms, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlricms, 0)
+                 END AS icms_sku,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrsubst, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlrsubst, 0)
+                 END AS st_sku,
+                 CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlripi, 0) / ite.qtdneg) * ite.qtdentregue)
+                    ELSE
+                     nvl(ite.vlripi, 0)
+                 END AS ipi_sku,
+                 (CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)) / ite.qtdneg) * ite.qtdentregue
+                    ELSE
+                     nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)
+                 END * ibs.pibs / 100) AS vlribs,
+                 (CASE
+                    WHEN ite.qtdconferida > 0 THEN
+                     ((nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)) / ite.qtdneg) * ite.qtdentregue
+                    ELSE
+                     nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)
+                 END * cbs.pcbs / 100) AS vlrcbs
+            FROM sankhya.tgfcab cab
+           INNER JOIN sankhya.tgfite ite
+              ON ite.nunota = cab.nunota
+           INNER JOIN sankhya.tgfpro pro
+              ON pro.codprod = ite.codprod
+           INNER JOIN grupos_incluidos grupo
+              ON grupo.codgrupoprod = pro.codgrupoprod
+           CROSS JOIN parametros parametro
+           CROSS JOIN aliquota_ibs ibs
+           CROSS JOIN aliquota_cbs cbs
+           WHERE cab.codemp = 1
+             AND cab.dtneg >= parametro.data_inicio
+             AND cab.dtneg < parametro.data_fim
+             AND cab.tipmov = 'P'
+             AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+             AND cab.statusnota IN ('A', 'P', 'L'))
+   GROUP BY pedido_id,
+            data_negociacao,
+            operacao,
+            representante,
+            cliente,
+            sku,
+            qtdneg,
+            qtdentregue,
+            qtdconferida,
+            tipologia)
+SELECT venda.pedido_id,
+       to_char(venda.data_negociacao, 'YYYY-MM-DD') AS dia,
+       venda.operacao,
+       venda.representante,
+       venda.cliente,
+       venda.sku,
+       venda.tipologia,
+       venda.vendas_sku,
+       venda.desconto_sku,
+       venda.icms_sku,
+       venda.st_sku,
+       venda.ipi_sku,
+       venda.vlribs,
+       venda.vlrcbs
+  FROM vendas_agrupadas venda
+ ORDER BY venda.data_negociacao,
+          venda.pedido_id,
+          venda.sku
 </snk:query>
 </c:catch>
 <script>window.haialaProgressDone&&window.haialaProgressDone(11,"SKUs comerciais");</script>
 <% try { out.flush(); response.flushBuffer(); } catch (Exception haialaProgressFlushIgnored) { } %>
-
-
-
 <c:catch var="haialaFalhaQ539T01">
 <snk:query var="haialaQ539T01">
 WITH
