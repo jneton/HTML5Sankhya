@@ -1,0 +1,36 @@
+{
+  "versao": "6.1.52",
+  "base": "6.1.51_Diagnostico_Q618",
+  "objetivo": "Conciliar Q618 e Q619 no mesmo nivel documento + SKU e calcular Devolucao/Consolidado sem remover validacoes financeiras.",
+  "alteracoes": [
+    {
+      "area": "Q635 / Devolucao grupo 5",
+      "descricao": "Agregacao das linhas Q618 por documento+SKU antes da comparacao com Q619, preservando linhas originais para filtros e componentes fiscais."
+    },
+    {
+      "area": "Filtro de tipologia",
+      "descricao": "Rateio proporcional do custo de origem por quantidade quando o filtro seleciona parte das linhas agrupadas pela Q619."
+    },
+    {
+      "area": "Consolidado",
+      "descricao": "Mantida soma dos grupos 1, 3, 4 e 5 somente quando todos estiverem validos; dados pendentes nao sao tratados como zero."
+    }
+  ],
+  "regras_preservadas": [
+    "Q43",
+    "Q471",
+    "Q533",
+    "Q539",
+    "Q618 SQL",
+    "Q619 SQL",
+    "KPIs comerciais",
+    "filtros existentes",
+    "layout"
+  ],
+  "validacoes_locais": [
+    "Sintaxe JavaScript dos blocos independentes",
+    "Parsing do bloco principal apos neutralizacao das expressoes JSP/EL",
+    "Conferencia de versao e estrutura do pacote"
+  ],
+  "limitacao": "Nao executado no Oracle/Sankhya do cliente. Homologacao real obrigatoria antes de producao."
+}

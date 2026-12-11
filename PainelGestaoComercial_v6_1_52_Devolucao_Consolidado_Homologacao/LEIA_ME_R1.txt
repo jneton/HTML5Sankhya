@@ -1,0 +1,25 @@
+PAINEL GESTAO COMERCIAL - VERSAO 6.1.52 R1 (HOMOLOGACAO)
+
+BASE
+Pacote 6.1.52 enviado pelo usuario. O nome da pasta e do JSP foram preservados
+para manter o mesmo entryPoint que ja abre no ambiente Sankhya.
+
+CORRECAO
+- Removida como trava a comparacao com o snapshot anual antigo de R$ 229.067,69
+  / 478 unidades.
+- A referencia historica continua sendo exibida como aviso informativo.
+- A devolucao so e considerada valida quando Q618 e Q619 conciliam todas as
+  chaves documento + SKU, data, quantidade e valor, e quando os custos e
+  componentes fiscais exigidos estao disponiveis.
+- O calculo do Consolidado com devolucao continua condicionado a validade dos
+  grupos comerciais e da devolucao; dados pendentes nao viram zero.
+
+PRESERVADO
+- EntryPoint/pasta/JSP da versao 6.1.52.
+- SQLs, filtros, layout, demais grupos, KPIs e consultas.
+- Regra de rateio do custo de origem por quantidade para filtro de tipologia.
+
+VALIDACAO LOCAL
+- ZIP regravado mantendo a estrutura original.
+- Conferencia da alteracao pontual na funcao q635McDevolucao().
+- A execucao Oracle/Sankhya nao pode ser certificada fora do ambiente do cliente.

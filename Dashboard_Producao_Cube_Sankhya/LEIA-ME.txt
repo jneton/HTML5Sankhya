@@ -1,0 +1,25 @@
+DASHBOARD PRODUCAO DIARIA - SANKHYA / ORACLE
+
+Arquivos:
+- model_XML_Oracle.xml: modelo do gadget com os parametros GRUPO, ANO e MES.
+- producao_dinamica.jsp: componente HTML5 com a consulta e a tabela dinamica.
+- css/producao.css: layout responsivo.
+
+Instalacao:
+1. Importe/adapte o model_XML_Oracle.xml no construtor de dashboards do Sankhya.
+2. Publique producao_dinamica.jsp como entryPoint do componente HTML5.
+3. Publique a pasta css no mesmo BASE_FOLDER do componente.
+4. Valide os parametros de prompt GRUPO, ANO e MES no ambiente.
+
+Observacoes:
+- O filtro GRUPO considera os dois primeiros digitos do CODGRUPOPROD (grupo de nivel 1).
+  Sem selecao, considera todos os grupos.
+- ANO e MES sem selecao assumem o ano e mes atuais.
+- A tabela exibe os dias 01 a 31; dias inexistentes no mes permanecem vazios.
+- O SQL preserva os CTEs e regras de negocio da consulta enviada, mas restringe o calendario
+  ao mes selecionado para evitar o cruzamento de quatro anos de dias por produto.
+- A coluna de estoque fora do local 2030000 soma os demais locais, conforme a consulta original.
+
+PONTO DE VALIDACAO:
+O XML e o JSP seguem o padrao estrutural do modelo anexado. A execucao final depende da
+versao do Sankhya, da disponibilidade das funcoes OPTION_LABEL e dos campos AD_* no banco.

@@ -1,0 +1,28 @@
+PAINEL GESTAO COMERCIAL - VERSAO 6.1.51
+Diagnostico e correcao da Q618 informativa
+
+CORRECAO PRINCIPAL
+- Corrigida a interpolacao dos parametros de ano na Q618.
+- A consulta utilizava &haialaAno e &haialaAnoSeguinte, sintaxe de substituicao
+  do SQL*Plus, em vez das expressoes JSP ${haialaAno} e ${haialaAnoSeguinte}
+  usadas pelas demais consultas do componente. Isso impedia a montagem correta
+  do intervalo de datas no ambiente Sankhya e podia fazer a Q618 falhar.
+
+DIAGNOSTICO ADICIONAL
+- Se a consulta ainda falhar no ambiente, a mensagem das secoes informativas
+  passa a exibir o erro SQL retornado pelo Sankhya, quando disponivel.
+- Se a SQL executar mas houver registro reprovado na validacao, a mensagem
+  identifica documento, SKU, grupo, operacao, tipologia e tipo de movimento.
+- A validacao original dos campos e das combinacoes grupo/tipmov foi preservada.
+
+ESCOPO PRESERVADO
+- Q618 continua sendo fonte exclusivamente informativa dos grupos 3, 4 e 5.
+- Nenhum valor da Q618 foi incorporado aos KPIs comerciais principais.
+- Regras de Q43, Q471, Q533, Q539, Q619, filtros e demais consultas nao foram
+  intencionalmente alteradas.
+
+VALIDACAO REALIZADA NESTA ENTREGA
+- Conferencia textual do SQL e dos pontos de leitura/validacao da Q618.
+- Conferencia de que nao restaram referencias &haialaAno na consulta Q618.
+- O arquivo nao foi executado contra o banco Oracle/Sankhya do cliente; a
+  validacao final de execucao deve ser feita no ambiente de homologacao.

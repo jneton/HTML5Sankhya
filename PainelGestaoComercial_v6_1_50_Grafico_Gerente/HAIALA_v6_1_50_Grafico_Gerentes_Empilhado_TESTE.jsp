@@ -712,8 +712,8 @@ SELECT cab.nunota AS pedido_id,
 <c:catch var="haialaFalhaQ618Informativo">
 <snk:query var="haialaQ618Informativo">
 WITH parametros AS
- (SELECT DATE '&haialaAno-01-01' AS data_inicio,
-         least(trunc(SYSDATE) + 1, DATE '&haialaAnoSeguinte-01-01') AS data_fim
+ (SELECT DATE '${haialaAno-01-01}' AS data_inicio,
+         least(trunc(SYSDATE) + 1, DATE '${haialaAnoSeguinte}-01-01') AS data_fim
     FROM dual),
 grupos_elegiveis AS
  (SELECT grupo.codgrupoprod
@@ -8799,8 +8799,8 @@ SELECT ped.nunota AS pedido_id,
 <c:catch var="haialaFalhaNomesClientes">
 <snk:query var="haialaNomesClientes">
 WITH parametros AS
- (SELECT to_date('&haialaAno-01-01', 'YYYY-MM-DD') AS data_inicial,
-         least(trunc(SYSDATE) + 1, to_date('&haialaAnoSeguinte-01-01', 'YYYY-MM-DD')) AS data_final
+ (SELECT to_date('${haialaAno}-01-01', 'YYYY-MM-DD') AS data_inicial,
+         least(trunc(SYSDATE) + 1, to_date('${haialaAnoSeguinte}-01-01', 'YYYY-MM-DD')) AS data_final
     FROM dual),
 parceiros AS
  (SELECT par.codparc AS codigo_parceiro,

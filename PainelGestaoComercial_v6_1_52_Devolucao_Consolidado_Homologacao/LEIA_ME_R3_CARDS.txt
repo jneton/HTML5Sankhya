@@ -1,0 +1,8 @@
+PainelGestaoComercial_v6_1_52_Devolucao_Consolidado_Homologacao - R3
+Ajustes dos indicadores superiores da Composição financeira:
+- "Vendas sem ST" passa a "Total Vendas", mantendo o valor de vendas sem ST.
+- "Substituição tributária (ST)" passa a "Devolução", recebendo o TOTAL DEVOLUÇÃO (VLC + ST) da Q618, respeitando o mesmo recorte de filtros da tabela do grupo 5.
+- "Total dos pedidos com ST" passa a "Total dos pedidos", calculado como Total Vendas menos Devolução.
+- Se a Q618 ou dimensões necessárias não estiverem conciliadas/disponíveis, Devolução e Total dos pedidos são exibidos como N/D, sem assumir zero.
+- Demais métricas, tabelas, consultas, filtros e regras de MC permanecem preservados.
+Base: versão 6.1.52 R2 de layout, homologada visualmente pelo usuário.

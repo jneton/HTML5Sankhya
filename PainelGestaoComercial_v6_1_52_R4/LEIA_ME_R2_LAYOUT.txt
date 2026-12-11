@@ -1,0 +1,8 @@
+PainelGestaoComercial_v6_1_52_Devolucao_Consolidado_Homologacao - R2
+Ajuste visual da tabela de Devolução (grupo 5).
+- Removida a coluna ST.
+- Cabeçalho Vendas renomeado para Devolução.
+- Mantidas as colunas Operação, Documentos, Devolução, Total com ST e Qtd. devolvida (peças).
+- Total com ST continua calculado como devolução sem ST + ST.
+- Nenhuma regra de cálculo, filtro, KPI ou consulta foi alterada.
+Base: pacote 6.1.52 R1 homologado pelo usuário.
