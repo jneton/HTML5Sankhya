@@ -1475,7 +1475,7 @@ vendas_agrupadas AS
              AND cab.dtneg >= parametro.data_inicio
              AND cab.dtneg < parametro.data_fim
              AND cab.tipmov = 'P'
-             AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+				 AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
              AND cab.statusnota IN ('A', 'P', 'L'))
    GROUP BY pedido_id,
             data_negociacao,
@@ -9214,13 +9214,20 @@ itens_pedidos AS
             ELSE
              0
          END AS quantidade_pc,
+         ite.qtdentregue,
+         ite.qtdconferida,
          CASE
             WHEN upper(TRIM(ite.codvol)) <> 'PC' OR ite.codvol IS NULL THEN
              1
             ELSE
              0
          END AS quantidade_outra_unidade,
-         nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0) AS valor_liquido_item
+         CASE
+            WHEN ite.qtdconferida > 0 THEN
+             ((nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0)) / ite.qtdneg) * ite.qtdentregue
+            ELSE
+             (nvl(ite.vlrtot, 0) - nvl(ite.vlrdesc, 0) - nvl(ite.vlrdescrat, 0))
+         END AS valor_liquido_item
     FROM sankhya.tgfcab cab
    CROSS JOIN parametros_periodo periodo
    INNER JOIN sankhya.tgfite ite
@@ -9235,7 +9242,7 @@ itens_pedidos AS
      AND cab.dtneg >= periodo.data_inicial
      AND cab.dtneg < periodo.data_final
      AND cab.tipmov = 'P'
-     AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
+	   AND cab.codtipoper IN (1000, 1001, 1005, 1007, 9000, 9001)
      AND cab.statusnota IN ('A', 'P', 'L'))
 SELECT pedido.nunota AS pedido_id,
        to_char(pedido.data_pedido, 'YYYY-MM-DD') AS dia,
