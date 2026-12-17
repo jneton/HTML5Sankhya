@@ -1,0 +1,20 @@
+{
+  "version": "R16",
+  "base": "R15",
+  "scope": "Apenas cabeçalho do gráfico no bloco 02 - Evolução por dia (Oracle)",
+  "changes": [
+    "Título do gráfico alinhado à esquerda",
+    "Botões alinhados à direita na mesma linha",
+    "Cores e comportamento dos botões preservados"
+  ],
+  "not_changed": [
+    "demais blocos",
+    "ordem das seções",
+    "SQL",
+    "filtros",
+    "cálculos",
+    "indicadores",
+    "dimensões gerais"
+  ],
+  "jsp_sha256": "0dc5a2a889a6db8d14b4c7d01f768b305e01041ed31020f52b34bba3fcd8a375"
+}

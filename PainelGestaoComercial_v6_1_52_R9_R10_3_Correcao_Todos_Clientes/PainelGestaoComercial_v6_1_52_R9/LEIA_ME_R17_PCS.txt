@@ -1,0 +1,20 @@
+PAINEL GESTÃO COMERCIAL — R17
+ALTERAÇÃO PONTUAL DE NOMENCLATURA: SKUs → PÇS
+
+Base: R16 — Painel_Gestao_Comercial_R16_Posicao_Titulo_Botoes.zip
+
+Foi alterada somente a nomenclatura textual visível na interface:
+- "Qtd. SKUs" para "Qtd. PÇS";
+- cabeçalhos e indicadores que exibiam "SKUs" para "PÇS" ou "Peças",
+  com concordância textual quando necessário;
+- mensagens explicativas e paginação que exibiam o termo plural.
+
+Não foram alterados:
+- consultas SQL, campos, variáveis ou identificadores técnicos;
+- filtros, cálculos, regras comerciais ou dados;
+- cores, botões, posicionamento, dimensões ou estilos;
+- ordem, estrutura ou conteúdo funcional dos cinco blocos;
+- título/identificação técnica singular "SKU" dos filtros e campos.
+
+A alteração é exclusivamente de rótulos/textos da interface.
+Homologar no ambiente Sankhya para confirmar a apresentação final.

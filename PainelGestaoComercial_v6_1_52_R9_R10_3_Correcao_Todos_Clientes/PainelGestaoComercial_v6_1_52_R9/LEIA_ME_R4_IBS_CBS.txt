@@ -1,0 +1,7 @@
+PainelGestaoComercial_v6_1_52_Devolucao_Consolidado_Homologacao - R4
+Ajuste na Memória de cálculo:
+- Incluídos os componentes IBS e CBS por SKU e no total do pedido.
+- Valores nulos ou zerados de IBS/CBS são apresentados como R$ 0,00.
+- Os campos vêm dos aliases IBS e CBS já retornados pela consulta Q539-T.
+- A fórmula atual da MC e as regras de conciliação não foram alteradas; IBS/CBS aparecem como componentes informativos.
+Base: versão 6.1.52 R3 homologada.

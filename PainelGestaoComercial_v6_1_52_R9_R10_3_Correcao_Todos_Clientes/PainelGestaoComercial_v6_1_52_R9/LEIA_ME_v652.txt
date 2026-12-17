@@ -1,0 +1,33 @@
+PAINEL GESTAO COMERCIAL - VERSAO 6.1.52 (HOMOLOGACAO)
+
+OBJETIVO
+Corrigir a conciliacao da Devolucao (grupo 5) e habilitar o calculo do
+Consolidado com devolucao quando todos os grupos estiverem conciliados.
+
+ALTERACOES
+- Normalizada a conciliacao Q618 x Q619 no mesmo nivel documento + SKU.
+- Q618 pode manter linhas separadas por tipologia; os valores/quantidades sao
+  agregados antes da comparacao com a Q619, que retorna documento + SKU.
+- Mantida a conferencia anual da auditoria Oracle 2026 (R$ 229.067,69 / 478).
+- Mantidas as validacoes individuais de data, quantidade, valor, vinculo, custo
+  original e componentes fiscais.
+- Para filtro de tipologia, o custo original consolidado pela Q619 e rateado
+  proporcionalmente a quantidade da linha selecionada; no total, o custo
+  permanece igual ao custo conciliado pela Q619.
+- O Consolidado continua bloqueado quando qualquer grupo nao estiver valido;
+  nao transforma dados pendentes em zero.
+- Demais consultas, KPIs, filtros e layout foram preservados.
+
+VALIDACOES EXECUTADAS NESTA ENTREGA
+- Conferencia estrutural do ZIP e dos pontos de entrada JSP.
+- Validacao de sintaxe JavaScript dos blocos independentes e da funcao alterada
+  q635McDevolucao().
+- Conferencia de que o codigo de versao e a verificacao de troca de ano apontam
+  para 6.1.52.
+
+LIMITACAO IMPORTANTE
+Nao ha conexao com o Oracle/Sankhya do cliente neste ambiente. Portanto, nao e
+possivel certificar execucao SQL real, valores finais ou ausencia absoluta de
+falhas em runtime. A versao e destinada a HOMOLOGACAO; validar no Sankhya antes
+de publicar em producao. Se a Q618/Q619 apontar divergencia real, o painel
+continuara exibindo diagnostico em vez de publicar margem nao conciliada.

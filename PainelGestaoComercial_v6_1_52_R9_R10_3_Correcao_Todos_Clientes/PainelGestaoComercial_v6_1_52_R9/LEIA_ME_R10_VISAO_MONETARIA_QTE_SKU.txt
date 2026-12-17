@@ -1,0 +1,30 @@
+PAINEL GESTAO COMERCIAL — R10
+IMPLEMENTACAO: VISAO MONETARIA / VISAO QTE SKU
+
+ALTERACAO
+- No Bloco 03 (Inteligência comercial), foram adicionados os botões:
+  * Visão Monetária: mantém a visualização já existente.
+  * Visão Qte SKU: apresenta quantidade de peças faturadas.
+- A visão de quantidade utiliza o campo FATURADO da consulta Q471, que é
+  calculado no SQL como QTDENTREGUE, agrupado por período e respeitando os
+  filtros ativos aplicados aos itens.
+- A composição por gerente, cores, legenda e tooltip são mantidos também
+  na visão de quantidade quando a conciliação da Q471 e o cadastro de gerente
+  estão válidos.
+- O resumo lateral altera a média e o total para peças faturadas.
+- Se a Q471 não estiver conciliada, a visão de quantidade informa N/D/
+  indisponibilidade em vez de estimar ou assumir zero.
+- A visão monetária permanece como padrão inicial e conserva os valores
+  anteriormente apresentados.
+
+PRESERVADO
+- EntryPoint, nome do JSP e estrutura do pacote.
+- SQLs e regras financeiras existentes.
+- Filtros e demais blocos do painel.
+- Visão Monetária original.
+
+VALIDACAO LOCAL
+- ZIP regravado mantendo a estrutura do pacote original.
+- Sintaxe JavaScript dos trechos alterados verificada com node --check.
+- Não executado no Oracle/Sankhya do cliente. Validar em homologação,
+  especialmente os totais de QTDENTREGUE por período e gerente.

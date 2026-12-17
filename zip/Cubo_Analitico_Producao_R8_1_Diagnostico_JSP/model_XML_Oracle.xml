@@ -1,0 +1,9 @@
+<gadget>
+  <level id="lvl_cubo_producao" description="Cubo Analítico de Produção">
+    <container orientacao="V" tamanhoRelativo="100">
+      <container orientacao="V" tamanhoRelativo="100">
+        <html5component id="html5_cubo_producao" entryPoint="producao_cube.jsp" />
+      </container>
+    </container>
+  </level>
+</gadget>

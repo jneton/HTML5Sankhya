@@ -1,0 +1,33 @@
+VERSAO R9 - CORRECAO DA MENSAGEM DE CONCILIACAO FAMILIA x TIPOLOGIA
+
+Base: R8_Correcao_Qte_CRT_Qte_Ent.
+
+DIAGNOSTICO
+A classificacao Q533 era bloqueada por Q471_VALID. Essa validacao global inclui
+Q616_COUNT_RECONCILED (contagem de documentos via Q616/Q628). Assim, uma pendencia
+na conciliacao global de quantidade de pedidos podia ocultar a classificacao,
+mesmo quando Q43, Q471 e Q533 estavam conciliadas nos pares pedido-SKU e nos valores.
+
+CORRECAO
+- Criada Q471_FAMILY_BASE_VALID, validacao especifica da base comercial da classificacao.
+- Mantidas as verificacoes de Q43, execucao Q471, periodo, operacoes, campos numericos,
+  unicidade de NUNOTA+SKU e diferenca financeira maxima de R$ 0,02.
+- Q533_VALID agora exige Q471_FAMILY_BASE_VALID, unicidade e correspondencia integral
+  dos pares e metadados entre Q533 e Q471, alem da conciliacao dos valores.
+- Q471_VALID e Q616_COUNT_RECONCILED permanecem inalteradas para as demais validacoes.
+- Quando Q616/Q628 estiver pendente, a matriz exibe aviso complementar, sem ocultar
+  a classificacao conciliada e sem esconder a pendencia da auditoria geral.
+
+EVIDENCIA DA PLANILHA ANALISADA
+- Q471: 22.386 linhas, 22.358 chaves distintas (28 linhas excedentes).
+- Q533: 22.358 linhas e 22.358 chaves distintas.
+- Chaves ausentes/extras entre Q471 distinta e Q533: zero.
+- VLC, ST e descontos conciliados.
+- ICMS: diferenca de R$ 0,02.
+Observacao: a aba SQL da planilha ainda mostra o GROUP BY antigo da Q471.
+A consulta Q471 embarcada na R8/R9 ja agrupa sem QTDNEG, QTDENTREGUE e QTDCONFERIDA.
+
+VALIDACAO
+- Validacao estatica do ZIP e do trecho alterado.
+- Nao executado em Oracle/Sankhya; confirmar no ambiente de homologacao.
+- A auditoria Q616/Q628 continua ativa e deve ser investigada separadamente.

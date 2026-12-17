@@ -1,0 +1,41 @@
+<gadget>
+  <prompt-parameters>
+    <parameter id="GRUPO" description="Grupo de Produtos" metadata="singleList:Text" listType="sql" required="false" keep-last="false" keep-date="false">
+      <expression type="SQL"><![CDATA[
+        SELECT SUBSTR(TO_CHAR(gru.codgrupoprod, 'FM000000000'), 1, 2) AS VALUE,
+               SUBSTR(TO_CHAR(gru.codgrupoprod, 'FM000000000'), 1, 2) || ' - ' ||
+               MAX(gru.descrgrupoprod) AS LABEL
+          FROM tgfgru gru
+         WHERE gru.grau = 1
+         GROUP BY SUBSTR(TO_CHAR(gru.codgrupoprod, 'FM000000000'), 1, 2)
+         ORDER BY VALUE
+      ]]></expression>
+    </parameter>
+    <parameter id="ANO" description="Ano" metadata="singleList:Text" listType="sql" required="false" keep-last="false" keep-date="false">
+      <expression type="SQL"><![CDATA[
+        SELECT TO_CHAR(ADD_MONTHS(TRUNC(SYSDATE, 'YYYY'), -12 * (LEVEL - 1)), 'YYYY') AS VALUE,
+               TO_CHAR(ADD_MONTHS(TRUNC(SYSDATE, 'YYYY'), -12 * (LEVEL - 1)), 'YYYY') AS LABEL
+          FROM dual
+        CONNECT BY LEVEL <= 5
+        ORDER BY VALUE DESC
+      ]]></expression>
+    </parameter>
+    <parameter id="MES" description="Mês" metadata="singleList:Text" listType="sql" required="false" keep-last="false" keep-date="false">
+      <expression type="SQL"><![CDATA[
+        SELECT LPAD(LEVEL, 2, '0') AS VALUE,
+               TO_CHAR(TO_DATE(LPAD(LEVEL, 2, '0'), 'MM'), 'FMMonth', 'NLS_DATE_LANGUAGE=PORTUGUESE') AS LABEL
+          FROM dual
+        CONNECT BY LEVEL <= 12
+        ORDER BY VALUE
+      ]]></expression>
+    </parameter>
+  </prompt-parameters>
+  <level id="lvl_producao" description="Dashboard de Produção Dinâmica">
+    <args/>
+    <container orientacao="V" tamanhoRelativo="100">
+      <container orientacao="V" tamanhoRelativo="100">
+        <html5component id="html5_producao" entryPoint="producao_dinamica.jsp"/>
+      </container>
+    </container>
+  </level>
+</gadget>

@@ -1,0 +1,137 @@
+CUBO ANALITICO DE PRODUCAO - R8 - ANALISE COMPLETA FATO + DIM
+
+OBJETIVO
+Integrar as duas consultas que foram validadas separadamente no Sankhya: FATO de producao e DIM de produto/estoque.
+
+BASES PRESERVADAS
+- FATO: SQL extraida sem alteracoes do pacote Cubo_Analitico_Producao_Etapa_FATO_Validacao(1).zip.
+- DIM: SQL extraida sem alteracoes do pacote Cubo_Analitico_Producao_DIM_Validacao_Referencia_Grupo04_R2_Resumo.zip.
+- Relacionamento: CODPROD.
+- FATO consultada separadamente da DIM.
+
+REGRA FUNDAMENTAL
+- Medida Producao e Produtos produzidos percorrem a FATO.
+- Medidas Estoque demais locais, Estoque local 2030000, Estoque total, minimo e maximo percorrem todas as linhas da DIM.
+- Medidas de estoque nao podem ser agrupadas por dimensoes temporais/status da FATO. O motor bloqueia essa combinacao para evitar duplicidade conceitual.
+- DIM possui uma linha por CODPROD; o motor valida duplicidades e produtos da FATO ausentes na DIM.
+
+IMPORTANTE SOBRE O ESCOPO
+A DIM desta versao contempla todos os grupos. A FATO permanece com grupo '00' (todos). A cobertura FATO/DIM e validada no ambiente atual; divergencias permanecem explicitas e nao sao descartadas silenciosamente.
+
+INSTALACAO / TESTE
+1. Importe como um Gadget novo, sem substituir os gadgets de validacao FATO e DIM.
+2. Configure model_XML_Oracle.xml e entryPoint producao_cube.jsp.
+3. Execute no Sankhya.
+4. Confirme o status 'Consistente' e a mensagem de cobertura CODPROD.
+5. Teste primeiro a medida Producao por Linha.
+6. Depois selecione Estoque - demais locais por Linha; esse total deve considerar a DIM inteira, inclusive produtos sem producao no periodo.
+7. Teste Estoque - local 2030000 e Estoque total.
+8. Tente selecionar Ano/Data/Status com uma medida de estoque: o motor deve bloquear a combinacao.
+
+NAO HOMOLOGADO
+Os arquivos e o motor foram verificados localmente. Este pacote ainda precisa ser executado no ambiente Sankhya do usuario. Nenhuma homologacao de runtime e declarada.
+
+
+CORRECAO R2
+- CSS e JavaScript incorporados diretamente no JSP.
+- Removidas dependencias de caminho ${BASE_FOLDER}, que nao estava definido no JSP.
+- Consultas SQL FATO e DIM mantidas sem alteracao em relacao a R1.
+- Objetivo: garantir carregamento da interface e inicializacao do motor sem depender de caminhos externos.
+
+
+CORRECAO R3 - DIAGNOSTICO DA INTEGRACAO
+- Mantidas sem alteracao as consultas SQL FATO e DIM do R2.
+- Corrigida a montagem da quebra de linha da exportacao CSV usando String.fromCharCode(13,10).
+- Incluido indicador visivel com a quantidade de registros efetivamente transferidos ao HTML.
+- Se FATO chegar vazia, o Cubo agora interrompe a analise e exibe "FATO vazia", em vez de marcar indevidamente a integracao como consistente.
+- Esta versao nao declara corrigida a origem da ausencia de linhas FATO; ela torna o diagnostico explicito no proprio Gadget.
+- A execucao no ambiente Sankhya continua obrigatoria.
+
+
+CORRECAO R4 - AUTODIAGNOSTICO DE INICIALIZACAO
+- Mantidas integralmente as SQLs FATO e DIM da R3.
+- Motor e interface passaram a executar em um unico bloco JavaScript protegido por try/catch.
+- O indicador queryDiagnostics informa as quantidades de linhas FATO e DIM lidas do HTML antes da inicializacao da interface.
+- Se houver falha no motor ou na interface, a mensagem passa a ser exibida no proprio Gadget e registrada no Console com prefixo [CUBO R4].
+- A exportacao CSV continua utilizando String.fromCharCode(13,10).
+- A R4 melhora a identificacao da falha; a homologacao em Sankhya ainda depende da execucao no ambiente.
+
+
+R5 - DIAGNOSTICO VISUAL DIRETO
+- Acrescentada uma área de diagnóstico renderizada pelo JSP/JSTL, antes do Cubo.
+- Exibe a contagem de linhas de FATO e DIM e até 10 linhas de amostra de cada consulta.
+- A área não depende do motor JavaScript; portanto, mesmo que a interface do Cubo não inicialize, os resultados das consultas devem ficar visíveis.
+- As SQLs FATO e DIM foram mantidas exatamente como na R4.
+- Esta versão é exclusivamente diagnóstica. Não é homologação final.
+- Se a área R5 não aparecer, ou se a página retornar erro de JSP, interrompa o teste e preserve a captura para análise.
+
+
+CORRECAO R6 - SEPARACAO E DIAGNOSTICO DOS ASSETS
+- Mantidas as consultas SQL FATO e DIM da R5, sem alteracao.
+- Removido o bloco JavaScript duplicado/in-line do JSP.
+- JSP passa a carregar, em sequencia, js/cubo-producao.js e js/tela-cubo.js.
+- Incluido diagnostico visivel para falha de carregamento dos arquivos JS.
+- A interface informa imediatamente a quantidade de linhas lidas do HTML.
+- Incluido tratamento global de erros JavaScript e verificacao da existencia das tabelas de dados.
+- Ajustada a conversao numerica para valores no formato brasileiro.
+- Testes locais: node --check nos dois arquivos JS e teste-integracao.js executados com sucesso.
+- Importante: publicar o JSP e a pasta js mantendo a estrutura relativa do ZIP. A execucao no Sankhya ainda e necessaria para validar os caminhos dos assets e os dados reais.
+- Esta versao e de integracao/homologacao, nao declarar como homologada antes do teste no ambiente.
+
+
+CORRECAO R7 - JAVASCRIPT INLINE NO JSP (BASE DE PARTIDA)
+- Corrigida a falha de carregamento observada no teste R6: o navegador nao localizou js/tela-cubo.js.
+- Os dois arquivos JS foram incorporados diretamente ao producao_cube.jsp.
+- O JSP nao depende mais da publicacao da pasta js nem de caminho relativo para carregar o motor/interface.
+- As expressoes ${...} dos template literals JavaScript foram escapadas para impedir interpretacao indevida pelo JSP EL.
+- Consultas SQL, estrutura HTML, CSS e regras FATO/DIM preservadas.
+- Instalar o producao_cube.jsp e o XML como Gadget novo. A pasta js pode permanecer no ZIP como fonte de manutencao, mas nao e necessaria para execucao da R7.
+- Homologacao depende de teste real no Sankhya.
+
+
+R8 - ANALISE COMPLETA COM FILTRO DINAMICO DE GRUPO
+- Removida da SQL da DIM a restricao fixa ao grupo 04.
+- FATO permanece abrangendo todos os grupos (parametro '00').
+- FATO e DIM preservam o mesmo criterio de produtos com estrutura de producao.
+- Incluido filtro de grupo nivel 1, carregado dinamicamente a partir da DIM.
+- O filtro de grupo e a pesquisa de produto aplicam o mesmo conjunto de CODPROD a FATO e DIM.
+- O estoque continua sendo somado exclusivamente a partir da DIM, uma linha por CODPROD.
+- A validacao de cobertura e duplicidade permanece ativa; nenhum produto ausente e associado artificialmente.
+- O periodo da FATO permanece ano corrente, conforme a regra da R7; esta versao nao altera o periodo.
+- Homologacao depende de execucao no ambiente Sankhya e conferencia dos totais reais.
+
+
+R8.2 - AJUSTE ISOLADO PARA DIAGNOSTICO DO JSP
+- FATO mantida integralmente, sem alteracoes.
+- DIM mantida integralmente em suas colunas, joins, CTEs e regras; o comentario SQL apos o ultimo JOIN foi substituido por WHERE 1 = 1.
+- A condicao e neutra e nao restringe os produtos; a DIM continua abrangendo todos os grupos.
+- Objetivo: isolar eventual incompatibilidade no processamento do comentario SQL dentro da tag snk:query.
+- Nenhuma alteracao de regra de negocio ou filtro foi introduzida.
+- Esta versao e diagnostica e depende de teste real no Sankhya.
+
+BASE DE VALIDACAO DAS PLANILHAS RECEBIDAS
+- DIM: 4.558 linhas e 4.558 CODPROD distintos.
+- FATO: 21.092 linhas e 1.482 CODPROD distintos.
+- CODPROD da FATO ausentes na DIM: zero.
+- Produtos da DIM sem producao no periodo: 3.076.
+- Soma de QTD_PRODUZIDA na planilha FATO: 3.987.290,5351.
+
+
+R8.2 - MELHORIAS DE DETALHAMENTO
+- Mantém integralmente as consultas FATO e DIM validadas na R8.1.
+- Detalhamento por produto agora possui paginação no navegador (50, 100, 250 ou 500 linhas).
+- Navegação Anterior/Próxima sem nova consulta ao banco.
+- Exportação CSV independente do detalhamento completo filtrado, sem limite de 1.000 linhas.
+- O botão Exportar CSV original continua exportando a análise consolidada (tabela dinâmica).
+- A paginação atua somente na apresentação; não elimina registros da FATO ou DIM.
+
+
+R9.2 - FILTRO ISOLADO DE STATUS DA OP
+- Pacote reconstruído diretamente sobre o ZIP R8.2 recebido nesta conversa.
+- Acrescentado seletor múltiplo de Status da OP, carregado dinamicamente a partir dos valores existentes na FATO.
+- Inicialmente todos os status ficam selecionados; botões Todos e Nenhum permitem ajustar a seleção.
+- O filtro afeta as medidas de produção e os valores de produção exibidos no detalhamento.
+- As medidas de estoque continuam sendo calculadas pela DIM integral, sem serem reduzidas pelo filtro de Status da OP.
+- SQL FATO, SQL DIM, XML, CSS e arquivos JS externos/testes foram preservados byte a byte em relação ao R8.2 recebido.
+- Verificações locais: integridade do ZIP, sintaxe do JavaScript inline e testes teste-r8.js e teste-integracao.js aprovados.
+- NÃO HOMOLOGADO: a abertura e o comportamento precisam ser confirmados no gadget 249 do ambiente Sankhya.

@@ -1,0 +1,13 @@
+const assert=require('assert');const C=require('../js/cubo-producao.js');
+const dim=[{CODPROD:'1',LINHA:'ACO',ESTOQUE_DEMAIS_LOCAIS:'10',ESTOQUE_LOCAL_2030000:'2',ESTMIN:'1',ESTMAX:'20'},{CODPROD:'2',LINHA:'ACO',ESTOQUE_DEMAIS_LOCAIS:'30',ESTOQUE_LOCAL_2030000:'3',ESTMIN:'2',ESTMAX:'30'},{CODPROD:'3',LINHA:'APD',ESTOQUE_DEMAIS_LOCAIS:'40',ESTOQUE_LOCAL_2030000:'4',ESTMIN:'3',ESTMAX:'40'}];
+const fato=[{CODPROD:'1',DATA_PRODUCAO:'2026-12-01',ANO:'2026',MES:'12',MES_NUMERO:'12',DIA_SEMANA:'TER',STATUS_OP:'FINALIZADO',QTD_PRODUZIDA:'5'},{CODPROD:'1',DATA_PRODUCAO:'2026-12-02',ANO:'2026',MES:'12',MES_NUMERO:'12',DIA_SEMANA:'QUA',STATUS_OP:'FINALIZADO',QTD_PRODUZIDA:'7'},{CODPROD:'2',DATA_PRODUCAO:'2026-12-01',ANO:'2026',MES:'12',MES_NUMERO:'12',DIA_SEMANA:'TER',STATUS_OP:'ABERTA',QTD_PRODUZIDA:'4'}];
+assert.equal(C.validate(fato,dim).valid,true);
+let r=C.run({fato,dimensao:dim,rows:['linha'],measures:['producao']});assert.equal(r.totals.producao,16);
+r=C.run({fato,dimensao:dim,rows:['linha'],measures:['estoqueDemais']});assert.equal(r.totals.estoqueDemais,80);assert.equal(r.metadata.source,'DIM');
+r=C.run({fato,dimensao:dim,rows:['linha'],measures:['estoque2030000']});assert.equal(r.totals.estoque2030000,9);
+r=C.run({fato,dimensao:dim,rows:['linha'],measures:['estoqueTotal']});assert.equal(r.totals.estoqueTotal,89);
+r=C.run({fato,dimensao:dim,rows:['linha'],measures:['produtosProduzidos']});assert.equal(r.totals.produtosProduzidos,2);
+assert.throws(()=>C.run({fato,dimensao:dim,rows:['ano'],measures:['estoqueDemais']}),/posição atual/);
+assert.equal(C.validate(fato,[dim[0],dim[0]]).valid,false);
+assert.equal(C.validate(fato,dim.slice(1)).valid,false);
+console.log('OK: FATO, DIM integral, estoque sem multiplicacao, bloqueio temporal, duplicidade e cobertura CODPROD.');

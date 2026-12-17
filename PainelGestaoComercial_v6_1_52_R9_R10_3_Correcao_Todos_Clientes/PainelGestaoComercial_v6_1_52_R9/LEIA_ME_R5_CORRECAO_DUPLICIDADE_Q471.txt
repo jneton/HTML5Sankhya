@@ -1,0 +1,30 @@
+VERSAO R5 - CORRECAO DE DUPLICIDADE NA Q471
+Base: PainelGestaoComercial_v6_1_52_R4_Memoria_IBS_CBS.zip
+
+DIAGNOSTICO CONFIRMADO
+A consulta de diagnóstico identificou 25 combinações NUNOTA + SKU duplicadas:
+- 3 combinações com 3 linhas cada;
+- 22 combinações com 2 linhas cada.
+Total de linhas excedentes: (3 x 2) + (22 x 1) = 28.
+
+Em todas as combinações, tipologia, operação, representante, cliente e data
+apresentaram apenas um valor. A única dimensão que separava os registros era
+a combinação de QTDNEG, QTDENTREGUE e QTDCONFERIDA.
+
+CORRECAO
+Na CTE VENDAS_AGRUPADAS da Q471, foram removidos QTDNEG, QTDENTREGUE e
+QTDCONFERIDA da lista de colunas agrupadas e do GROUP BY.
+As fórmulas que calculam vendas, descontos, ICMS, ST, IPI, IBS e CBS continuam
+sendo aplicadas linha a linha na subconsulta interna e depois somadas na CTE.
+Nenhum filtro comercial, período, grupo de produtos ou regra de rateio foi alterado.
+
+VALIDACAO OBRIGATORIA EM HOMOLOGACAO
+1. Confirmar que a Q471 não retorna mais duplicidade por NUNOTA + SKU.
+2. Comparar a soma de vendas, descontos, ICMS, ST, IPI, IBS e CBS antes/depois.
+3. Validar Q471 x Q533: pares, ausências, excedentes e diferença financeira.
+4. Validar Q618/Q619 e Q539, além dos cards e detalhamento por SKU/pedido.
+
+OBSERVACAO
+Esta versão é para homologação. A consolidação pode alterar centavos devido ao
+arredondamento após agregação, portanto a comparação financeira deve ser feita
+antes da publicação em produção.

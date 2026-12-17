@@ -1,0 +1,34 @@
+CUBO ANALÍTICO DE PRODUÇÃO — PACOTE INICIAL DE INTEGRAÇÃO SANKHYA
+
+OBJETIVO
+Gadget HTML5 independente do Cubo de Decisão nativo. Consulta Oracle pelo mecanismo <snk:query> do componente, no contexto de sessão do Sankhya.
+
+ARQUIVOS
+- producao_cube.jsp: executa separadamente as consultas da FATO e da DIM e monta a tela.
+- model_XML_Oracle.xml: definição do Gadget HTML5.
+- js/cubo-producao.js: motor multidimensional e validações.
+- js/tela-cubo.js: interface, agrupamentos, detalhamento e exportação CSV.
+- css/cubo-producao.css: estilos responsivos.
+- sql/01_FATO_PRODUCAO.sql: consulta normalizada de produção.
+- sql/02_DIM_PRODUTO_ESTOQUE.sql: dimensão de produto e estoque.
+- docs/Modelo_HTML5_Referencia.xml: referência do modelo oficial fornecido.
+
+PERÍODO DE CARGA INICIAL
+Para evitar parâmetros externos ainda não cadastrados no Gadget, as duas consultas foram configuradas para carregar do primeiro dia do ano corrente até o primeiro dia do próximo mês. O grupo é '00' (todos). A tela permite analisar os meses que estiverem nesse conjunto carregado.
+
+INSTALAÇÃO (a confirmar com o construtor da sua versão)
+1. Crie um Gadget HTML5 novo no Construtor de Componentes HTML5.
+2. Importe o conteúdo deste ZIP mantendo os diretórios js, css, sql e docs e os arquivos JSP/XML na raiz do componente.
+3. Configure model_XML_Oracle.xml como modelo do Gadget e producao_cube.jsp como entryPoint.
+4. Salve e abra o Gadget em homologação.
+
+VALIDAÇÃO PENDENTE NO AMBIENTE DO CLIENTE
+- O pacote foi verificado localmente quanto à estrutura, sintaxe JavaScript e consistência dos nomes de campos.
+- Não foi possível executar JSP, tag <snk:query> nem SQL contra o Oracle do cliente neste ambiente.
+- A homologação final depende de importar e executar no Sankhya. Se a instalação retornar erro, envie a mensagem completa e a captura do Construtor para ajuste pontual.
+
+OBSERVAÇÕES
+- Não contém usuário/senha Oracle no navegador.
+- A FATO e a DIM são consultadas separadamente.
+- Estoque não é repetido por data/status; o motor impede combinar medidas de estoque com dimensões temporais da FATO.
+- O total 2.233 é referência da planilha de validação anterior, não um valor fixo codificado na tela.

@@ -1,0 +1,39 @@
+CUBO ANALITICO DE PRODUCAO - ETAPA DE INTEGRACAO FATO + DIM - R2 - ASSETS INLINE
+
+OBJETIVO
+Integrar as duas consultas que foram validadas separadamente no Sankhya: FATO de producao e DIM de produto/estoque.
+
+BASES PRESERVADAS
+- FATO: SQL extraida sem alteracoes do pacote Cubo_Analitico_Producao_Etapa_FATO_Validacao(1).zip.
+- DIM: SQL extraida sem alteracoes do pacote Cubo_Analitico_Producao_DIM_Validacao_Referencia_Grupo04_R2_Resumo.zip.
+- Relacionamento: CODPROD.
+- FATO consultada separadamente da DIM.
+
+REGRA FUNDAMENTAL
+- Medida Producao e Produtos produzidos percorrem a FATO.
+- Medidas Estoque demais locais, Estoque local 2030000, Estoque total, minimo e maximo percorrem todas as linhas da DIM.
+- Medidas de estoque nao podem ser agrupadas por dimensoes temporais/status da FATO. O motor bloqueia essa combinacao para evitar duplicidade conceitual.
+- DIM possui uma linha por CODPROD; o motor valida duplicidades e produtos da FATO ausentes na DIM.
+
+IMPORTANTE SOBRE O ESCOPO
+A DIM deste pacote continua filtrada para o grupo 04, conforme a validacao isolada. A FATO permanece com grupo '00' (todos), sem alteracao. No arquivo de referencia, os 87 produtos distintos da FATO estavam presentes na DIM do grupo 04. O motor verifica essa cobertura novamente no ambiente atual e apresenta erro explicito se encontrar produto da FATO fora da DIM.
+
+INSTALACAO / TESTE
+1. Importe como um Gadget novo, sem substituir os gadgets de validacao FATO e DIM.
+2. Configure model_XML_Oracle.xml e entryPoint producao_cube.jsp.
+3. Execute no Sankhya.
+4. Confirme o status 'Consistente' e a mensagem de cobertura CODPROD.
+5. Teste primeiro a medida Producao por Linha.
+6. Depois selecione Estoque - demais locais por Linha; esse total deve considerar a DIM inteira, inclusive produtos sem producao no periodo.
+7. Teste Estoque - local 2030000 e Estoque total.
+8. Tente selecionar Ano/Data/Status com uma medida de estoque: o motor deve bloquear a combinacao.
+
+NAO HOMOLOGADO
+Os arquivos e o motor foram verificados localmente. Este pacote ainda precisa ser executado no ambiente Sankhya do usuario. Nenhuma homologacao de runtime e declarada.
+
+
+CORRECAO R2
+- CSS e JavaScript incorporados diretamente no JSP.
+- Removidas dependencias de caminho ${BASE_FOLDER}, que nao estava definido no JSP.
+- Consultas SQL FATO e DIM mantidas sem alteracao em relacao a R1.
+- Objetivo: garantir carregamento da interface e inicializacao do motor sem depender de caminhos externos.

@@ -1,0 +1,29 @@
+CUBO DE PRODUÇÃO - SANKHYA / ORACLE
+
+Arquivos:
+- model_XML_Oracle.xml: gadget com prompts GRUPO, ANO e MES.
+- producao_cube.jsp: componente HTML5 com consulta original e cubo analítico.
+- css/producao_cube.css: estilos do cubo.
+
+Instalação:
+1. Importe/adapte model_XML_Oracle.xml no construtor de dashboards.
+2. Publique producao_cube.jsp como entryPoint do componente HTML5.
+3. Publique a pasta css no mesmo BASE_FOLDER do componente.
+4. Mantenha os parâmetros GRUPO, ANO e MES do gadget.
+5. Valide no ambiente Sankhya a disponibilidade de OPTION_LABEL e dos campos AD_* usados pela consulta.
+
+Recursos do cubo:
+- Dimensão de linhas configurável: grupos níveis 1 a 4, linha, setor, tipologia ou produto.
+- Quebra opcional das colunas por linha, setor, tipologia ou situação do produto.
+- Medidas selecionáveis: produção mensal, estoque dos demais locais, estoque do local 2030000 e produção de cada dia (01 a 31).
+- Clique em um grupo para filtrar o detalhamento dos produtos; clique novamente no grupo para retirar o filtro.
+- Pesquisa textual por código, referência, descrição e hierarquia de grupo.
+- Totais por grupo, por coluna e total geral.
+
+Integridade:
+- A consulta SQL e as regras de negócio do arquivo original foram preservadas.
+- O cubo agrega no navegador os registros retornados pela consulta Sankhya.
+- Os filtros GRUPO, ANO e MES continuam sendo prompts do gadget, não filtros locais.
+
+Observação:
+A validação final depende da versão do Sankhya, do comportamento do componente HTML5 e da execução da consulta no banco de homologação.

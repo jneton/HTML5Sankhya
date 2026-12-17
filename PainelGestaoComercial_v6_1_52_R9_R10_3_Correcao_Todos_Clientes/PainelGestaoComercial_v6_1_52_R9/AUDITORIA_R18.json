@@ -1,0 +1,18 @@
+{
+  "versao": "R18",
+  "base": "R17",
+  "alteracoes": {
+    "Qte SKU / Pedido": 5,
+    "Pares pedido-SKU / pedidos": 2,
+    "Pares pedido-SKU": 0,
+    "Visão Qte SKU": 3
+  },
+  "preservados": [
+    "identificadores técnicos SKU",
+    "consultas SQL e aliases",
+    "filtros e cálculos",
+    "cores, layout e posicionamento",
+    "cinco blocos e ordem"
+  ],
+  "jsp_sha256": "531552c2fb0bf780da6304b24c8bdceb21512eae87863260cdac8d27f082f03d"
+}

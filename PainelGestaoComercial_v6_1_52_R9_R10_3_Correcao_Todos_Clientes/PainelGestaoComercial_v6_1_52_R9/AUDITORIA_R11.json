@@ -1,0 +1,10 @@
+{
+  "release": "R11",
+  "base": "R10",
+  "changes": [
+    "Preservada a alternância Visão Monetária / Visão Qte SKU.",
+    "Preservado o bloco 04 - Vendas por Família x Tipologia e suas regras Q533/Q471.",
+    "Adicionado acionamento independente de q533Render após draw e no carregamento inicial."
+  ],
+  "validation": "Estrutura ZIP e presença dos elementos JSP verificadas localmente; execução Sankhya/Oracle depende de homologação."
+}

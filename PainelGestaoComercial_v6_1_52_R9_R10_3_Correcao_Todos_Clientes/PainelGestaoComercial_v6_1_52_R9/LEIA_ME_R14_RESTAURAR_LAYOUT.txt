@@ -1,0 +1,24 @@
+PAINEL GESTAO COMERCIAL — R14
+RESTAURACAO DA COMPOSICAO VISUAL
+
+Base: pacote R12 (R11 + R10), preservando a estrutura e a composicao dos
+blocos existentes conforme as imagens de referencia fornecidas.
+
+Ajuste pontual:
+- Mantida a posicao dos botoes Visao Monetaria e Visao Qte SKU.
+- Cores iguais as abas Por Dia / Por Semana / Por Mes:
+  ativo #21445e com texto branco;
+  inativo #edf4f8, borda #c9dbe7 e texto #274a63.
+- Restaurada a margem original do grupo de botoes (0 0 12px).
+- Nao foram alterados grid, largura, altura, ordem, espacamentos dos paineis,
+  consultas SQL, filtros, regras de calculo ou identificadores.
+
+Blocos preservados:
+01 - Visao executiva
+02 - Desempenho por Gerente e Representante
+03 - Inteligencia comercial (Visao Monetaria e Visao Qte SKU)
+04 - Vendas por Familia x Tipologia
+05 - Analise detalhada
+
+Validacao: estrutura ZIP e presenca dos blocos conferidas. Necessaria
+homologacao visual e funcional no ambiente Sankhya/Oracle.

@@ -1,0 +1,8 @@
+R11 — RESTAURAÇÃO DO BLOCO 04 - VENDAS POR FAMÍLIA x TIPOLOGIA
+
+- Mantida integralmente a implementação R10 dos botões Visão Monetária e Visão Qte SKU no bloco 03 - Inteligência comercial.
+- Preservados a consulta Q533, a tabela Família x Tipologia, os filtros globais, as regras de conciliação e a numeração visual 04.
+- Acrescentada uma chamada independente de renderização do bloco Q533 após a rotina geral de desenho e no carregamento inicial, para evitar que uma falha em outro painel impeça a atualização da matriz.
+- O bloco permanece condicionado às regras originais de página, perfil e validação Oracle (Q533/Q471); quando os dados não conciliam, o painel informa indisponibilidade em vez de inventar valores.
+
+Homologar no ambiente Sankhya/Oracle antes da publicação em produção.

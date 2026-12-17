@@ -1,0 +1,17 @@
+{
+  "versao": "6.1.52-R10",
+  "base": "6.1.52-R9",
+  "objetivo": "Adicionar alternancia entre Visão Monetária e Visão Qte SKU no Bloco 03.",
+  "fonte_quantidade": "Q471.FATURADO, alias calculado como SUM(NVL(TGFITE.QTDENTREGUE,0)) por pedido+SKU.",
+  "alteracoes": [
+    "Botões Visão Monetária e Visão Qte SKU no painel principal do Bloco 03.",
+    "Gráfico de quantidade por período, com composição por gerente quando as validações existentes permitem.",
+    "Resumo lateral apresenta média e total de peças faturadas na visão Qte SKU.",
+    "Visão Monetária preservada como padrão inicial."
+  ],
+  "validacoes_locais": [
+    "ZIP regravado",
+    "node --check dos trechos JavaScript alterados"
+  ],
+  "limitacao": "Não executado no Oracle/Sankhya do cliente; homologação obrigatória."
+}
