@@ -1,0 +1,7 @@
+{
+  "versao": "R20",
+  "base": "R19 enviado pelo usuário",
+  "alteracao": "Corrigido o acesso a state lexical e garantida a visibilidade do bloco 02 nas páginas AC-01/02/03",
+  "escopo": "Somente rotina final de organização/visibilidade; nenhuma SQL ou cálculo alterado",
+  "jsp_sha256": "3ae049255f9fee1f9942d504741aa95bde555fe1782e0b64bf2fe1d56cc5a269"
+}

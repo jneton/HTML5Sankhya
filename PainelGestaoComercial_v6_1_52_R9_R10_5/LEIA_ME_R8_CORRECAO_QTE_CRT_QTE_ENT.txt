@@ -1,0 +1,13 @@
+R8 — Qte CRT e Qte Ent na tabela de produtos
+
+Base funcional: R5, cuja correção da duplicidade da Q471 foi homologada.
+
+Implementação:
+- Qte CRT = SUM(NVL(TGFITE.QTDCONFERIDA, 0)).
+- Qte Ent = SUM(NVL(TGFITE.QTDENTREGUE, 0)).
+- Quantidades consolidadas por NUNOTA + CODPROD em CTE separado, limitado às chaves existentes em vendas_agrupadas.
+- O GROUP BY e os cálculos financeiros da CTE vendas_agrupadas da R5 permanecem inalterados.
+- Na tabela de produtos: Qte PC, Qte CRT, Qte Ent, Valor bruto, Desconto R$, Desconto %, Venda líquida e Margem R$.
+- Mantido colspan=10 na linha expansível porque corresponde às 10 colunas da tabela externa de pedidos.
+
+Validação estática: ZIP íntegro; CTE de quantidades vinculada por NUNOTA + SKU; 11 cabeçalhos e 11 células na tabela interna; estrutura externa preservada. Não foi possível executar SQL Oracle nem publicar no ambiente Sankhya; homologação em ambiente continua necessária.

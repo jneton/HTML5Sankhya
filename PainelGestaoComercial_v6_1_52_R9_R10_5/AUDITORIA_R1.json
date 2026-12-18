@@ -1,0 +1,20 @@
+{
+  "versao": "6.1.52-R1",
+  "base": "Pacote 6.1.52 enviado pelo usuario",
+  "objetivo": "Fazer Devolucao grupo 5 aparecer e permitir o Consolidado com devolucao quando Q618/Q619 e os grupos estejam conciliados.",
+  "alteracao_central": {
+    "funcao": "q635McDevolucao()",
+    "antes": "Snapshot anual fixo R$ 229.067,69 / 478 unidades bloqueava a devolucao quando os dados atuais divergiam da auditoria historica.",
+    "depois": "Snapshot anual mantido como aviso informativo; conciliacao dinamica Q618 x Q619 por documento+SKU continua obrigatoria."
+  },
+  "preservacao": [
+    "entryPoint 6.1.52",
+    "SQLs",
+    "filtros",
+    "layout",
+    "KPIs",
+    "demais grupos",
+    "validacoes individuais Q618/Q619"
+  ],
+  "limitacao": "Nao executado no Oracle/Sankhya do cliente; validar em homologacao."
+}

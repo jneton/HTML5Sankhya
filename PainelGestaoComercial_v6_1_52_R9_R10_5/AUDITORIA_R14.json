@@ -1,0 +1,23 @@
+{
+  "versao": "R14",
+  "base": "R12",
+  "objetivo": "Restaurar a composicao visual de referencia e manter as cores das abas",
+  "ajustes": {
+    "margin_toggle": "0 0 12px",
+    "active_background": "#21445e",
+    "inactive_background": "#edf4f8",
+    "inactive_border": "#c9dbe7",
+    "inactive_text": "#274a63"
+  },
+  "preservados": [
+    "01 - Visao executiva",
+    "02 - Desempenho por Gerente e Representante",
+    "03 - Inteligencia comercial",
+    "04 - Vendas por Familia x Tipologia",
+    "05 - Analise detalhada",
+    "consultas SQL",
+    "filtros",
+    "regras de calculo"
+  ],
+  "jsp_sha256": "a6a480940ee061b01197f744a6bbe6b6059db5bbda8e251cf876f117369ed5e8"
+}

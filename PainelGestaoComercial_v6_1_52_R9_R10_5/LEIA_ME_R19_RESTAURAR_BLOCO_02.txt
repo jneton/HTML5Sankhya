@@ -1,0 +1,19 @@
+PAINEL GESTÃO COMERCIAL — R19
+CORREÇÃO PONTUAL DO BLOCO 02
+
+Base: R18 — Painel_Gestao_Comercial_R18_PCS_Completo.zip
+
+Correção:
+- Corrigido o estilo de exibição do componente haialaV6GerRep.
+- O organizador da página agora mantém display:block para o componente
+  "02 - Desempenho por Gerente e Representante", em vez de limpar o estilo
+  inline e permitir que a regra CSS de ocultação volte a prevalecer.
+
+Preservado:
+- Textos PÇS da R18;
+- layout, cabeçalho e botões da R16;
+- os cinco blocos e a ordem solicitada;
+- consultas SQL, filtros, cálculos e demais funcionalidades.
+
+Nenhuma outra alteração visual ou funcional foi intencionalmente aplicada.
+Homologar no Sankhya para confirmar renderização e dados Oracle.

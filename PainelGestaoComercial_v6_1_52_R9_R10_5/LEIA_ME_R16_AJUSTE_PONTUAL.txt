@@ -1,0 +1,16 @@
+PAINEL GESTAO COMERCIAL — R16
+AJUSTE PONTUAL: POSICIONAMENTO DO TITULO E BOTOES NO BLOCO 02
+
+Base: R15.
+
+Unica alteracao funcional/visual desta versao:
+- No cabeçalho do gráfico do bloco 02 - Evolução por dia (Oracle), o título
+  do gráfico fica alinhado à esquerda e os botões Visão Monetária / Visão
+  Qte SKU ficam alinhados à direita, na mesma linha, conforme imagem enviada.
+- Em telas estreitas, os elementos podem quebrar linha para preservar leitura.
+- As cores, bordas, tipografia e comportamento dos botões foram preservados.
+
+Nenhuma outra seção, ordem, consulta SQL, filtro, cálculo, indicador, dimensão
+ou estilo geral do painel foi intencionalmente alterado nesta versão.
+
+Homologação visual e funcional ainda necessária no ambiente Sankhya.

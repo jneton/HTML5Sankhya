@@ -1,0 +1,20 @@
+PAINEL GESTÃO COMERCIAL — R18
+CORREÇÃO DOS RÓTULOS VISÍVEIS RESTANTES
+
+Base: R17 — Painel_Gestao_Comercial_R17_PCS.zip
+
+Correções pontuais nos textos da interface:
+- "Qte SKU / Pedido" → "Qte PÇS / Pedido" (incluindo cabeçalhos repetidos).
+- "Pares pedido-SKU / pedidos" → "Pares pedido-PÇS / pedidos".
+- "Pares pedido-SKU" → "Pares pedido-PÇS".
+- "Visão Qte SKU" → "Visão Qte PÇS".
+
+Preservado:
+- aliases, variáveis, atributos data-*, IDs e identificadores técnicos SKU;
+- consultas SQL, filtros, cálculos e regras de negócio;
+- cores, dimensões, estilos e posicionamento dos botões;
+- os cinco blocos e sua ordem;
+- layout e demais componentes da R17.
+
+A alteração é exclusivamente textual nos rótulos visíveis relacionados
+à quantidade de peças. Homologar no Sankhya para conferência final.

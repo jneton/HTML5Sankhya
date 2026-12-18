@@ -1,0 +1,18 @@
+R10.5 — RESTAURAÇÃO DO DRILL-DOWN DE PEDIDOS E PRODUTOS
+Base: R10.4 — Restaurar Lista de Pedidos.
+
+Correção:
+- Nas páginas AC-01 (dia), AC-02 (semana) e AC-03 (mês), o clique em uma linha de período
+  encaminha para detailPedidosAC(), em vez de abrir o modal demonstrativo de resumo.
+- O modal de pedidos apresenta a relação individual dos documentos do período.
+- Cada pedido pode ser expandido para consultar os produtos/SKUs vinculados, quantidades,
+  valores e dados de margem quando conciliados.
+- Pesquisa, paginação e filtros da consulta de pedidos permanecem preservados.
+- Em páginas fora do Acompanhamento Comercial, o modal demonstrativo anterior permanece.
+
+A consulta continua condicionada a Q471 conciliada, origem Oracle e perfil diretor;
+quando os dados não forem validados, o sistema informa indisponibilidade em vez de
+inventar pedidos ou produtos.
+
+Validação técnica: patch pontual na função detail(), ZIP íntegro e funções de listagem/
+expansão existentes preservadas. Execução Oracle/Sankhya deve ser confirmada em homologação.

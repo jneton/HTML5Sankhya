@@ -1,0 +1,25 @@
+PAINEL GESTAO COMERCIAL — R15
+CORRECAO DA ORDEM E PRESENCA DOS CINCO BLOCOS
+
+Na página Acompanhamento (AC-01, AC-02 e AC-03), a exibição é organizada
+e numerada explicitamente nesta ordem:
+
+01 - Visão executiva
+02 - Desempenho por Gerente e Representante
+03 - Inteligência Comercial
+04 - Vendas por Família x Tipologia
+05 - Análise detalhada
+
+Ajustes:
+- Garante que o bloco 05 - Análise detalhada permaneça visível.
+- Posiciona o bloco 04 antes do bloco 05.
+- Mantém o bloco 03 após o bloco 02.
+- Oculta apenas o painel auxiliar de regras/cenários nesta página, como
+  previsto no fluxo de Acompanhamento.
+- Preserva os IDs originais, consultas SQL, filtros, cálculos, tabelas,
+  cartões, estilos e a implementação das visões Monetária/Qte SKU.
+
+Homologação:
+- Conferir no Sankhya as páginas AC-01, AC-02 e AC-03.
+- Validar presença e ordem visual dos cinco títulos.
+- Validar os dados Oracle e interações no ambiente de destino.

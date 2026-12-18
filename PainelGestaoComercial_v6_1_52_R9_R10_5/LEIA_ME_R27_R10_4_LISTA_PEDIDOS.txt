@@ -1,0 +1,20 @@
+R10.4 — RESTAURAÇÃO DA LISTA INDIVIDUAL DE PEDIDOS NA SEÇÃO 05
+Base: R10.3 — Consulta por Cliente, botão Todos e regra de devoluções.
+
+- A seção 05 — Análise detalhada passa a exibir uma linha por documento (NUNOTA).
+- Fonte: dataset documental Oracle Q6111 já existente no pacote, sem criar dados
+  sintéticos nem transformar agrupamentos por dia/cliente em pedidos individuais.
+- Colunas: NUNOTA, data de negociação, cliente, representante da venda, TOP,
+  situação, vendas sem ST e ST.
+- Mantidos os filtros de período, representante, cliente, gerência, UF e carteira.
+- Filtros de SKU/Tipologia são aplicados por interseção com documentos da Q471 validada;
+  se Q471 não estiver conciliada, a tela informa indisponibilidade em vez de aproximar.
+- Somente grupo comercial 1 e TOPs 1000, 1001, 1005, 1007, 9000 e 9001 são exibidos.
+- Mantida a situação A/P/L e o bloqueio de exportação até autorização real.
+- Se Q6111 não estiver validada no Oracle, a tela informa a causa e não simula pedidos.
+
+Preservados: correção Q46, habilitação do Cliente, botão Todos e regra de devoluções
+(1200/1201/1209/9200 deduzem; 1203/1210 não deduzem).
+
+Validação técnica: ZIP íntegro e trechos de código conferidos. A execução Oracle e a
+visualização final devem ser confirmadas em homologação Sankhya.

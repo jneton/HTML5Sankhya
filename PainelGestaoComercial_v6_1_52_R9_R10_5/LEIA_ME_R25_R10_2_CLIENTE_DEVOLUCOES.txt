@@ -1,0 +1,18 @@
+R10.2 — CORREÇÃO DA CONSULTA POR CLIENTE + DEVOLUÇÕES
+Base: R9 anexado pelo usuário.
+
+CONSULTA POR CLIENTE:
+- Q46 replica a fórmula e o nível de agregação da Q43 por NUNOTA/CODPROD/PENDENTE.
+- VLC, ST, ICMS e descontos calculados com a mesma precedência matemática da Q43.
+- Removidos arredondamentos intermediários por cliente/representante.
+- Conciliação por DIA/TOP, somando as dimensões de cliente/representante antes de
+  comparar pedidos e valores em centavos com Q43.
+- CODPARC permanece como dimensão do cliente.
+- A habilitação continua condicionada à execução e conciliação efetiva da Q46.
+
+DEVOLUÇÕES:
+- TOPs 1200, 1201, 1209 e 9200 reduzem Total dos Pedidos.
+- TOPs 1203 e 1210 não reduzem Total dos Pedidos.
+
+Validação: integridade do ZIP e inspeção dos trechos modificados. A execução no
+Oracle/Sankhya deve ser confirmada em homologação.

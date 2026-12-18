@@ -1,0 +1,28 @@
+{
+  "versao": "R12",
+  "base": "R11",
+  "alteracao": "Padronizacao visual dos botoes Visao Monetaria e Visao Qte SKU com o estilo dos botoes Por Dia/Por Semana/Por Mes",
+  "css": {
+    "alinhamento": "flex-start",
+    "ativo": {
+      "background": "#1c5678",
+      "border": "#1c5678",
+      "color": "#fff"
+    },
+    "inativo": {
+      "background": "#fff",
+      "border": "#cfdee9",
+      "color": "#31546e"
+    },
+    "radius": "7px",
+    "padding": "9px 12px",
+    "font_size": "12px",
+    "font_weight": 700
+  },
+  "preservacao": [
+    "Bloco 04 - Vendas por Familia x Tipologia da R11",
+    "Bloco 03 - Visao Monetaria",
+    "Bloco 03 - Visao Qte SKU"
+  ],
+  "jsp_sha256": "dcb1e75a5e486ba6a1b78cf05e7e5d63a5ff43d0a1e8a1e0404d27f773975c08"
+}

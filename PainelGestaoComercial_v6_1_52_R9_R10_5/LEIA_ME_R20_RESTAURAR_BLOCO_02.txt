@@ -1,0 +1,26 @@
+PAINEL GESTÃO COMERCIAL — R20
+CORREÇÃO FOCADA NA EXIBIÇÃO DO BLOCO 02
+
+Base: arquivo R19 enviado pelo usuário.
+
+Correção técnica:
+- Corrigido o teste de estado da página: o código principal declara `state`
+  como constante lexical, portanto `window.state` não é a referência correta.
+- O organizador agora verifica `state` diretamente e executa a organização
+  prevista para as páginas AC-01, AC-02 e AC-03.
+- Garante a visibilidade do componente #haialaV6GerRep nas páginas de
+  Acompanhamento e oculta-o nas demais páginas.
+- Se o componente estiver vazio, solicita sua renderização pela função
+  original renderV6GerentesRepresentantes().
+- Mantém a tabela hierárquica original, métricas, dados Oracle e eventos
+  de expandir/recolher gerentes e abrir representantes.
+
+Preservado:
+- Todas as consultas SQL, aliases, fontes de dados e validações;
+- filtros, cálculos, indicadores e eventos;
+- rótulos PÇS e botões Visão Monetária / Visão Qte PÇS;
+- cores, estilos e demais componentes;
+- os cinco blocos e a ordem aprovada.
+
+Nenhuma consulta ou tabela foi removida ou substituída.
+A validação final dos dados depende da homologação no ambiente Sankhya.

@@ -1,0 +1,25 @@
+{
+  "versao": "R15",
+  "base": "R14",
+  "pagina_alvo": [
+    "AC-01",
+    "AC-02",
+    "AC-03"
+  ],
+  "ordem_obrigatoria": [
+    "01 - Visão executiva",
+    "02 - Desempenho por Gerente e Representante",
+    "03 - Inteligência Comercial",
+    "04 - Vendas por Família x Tipologia",
+    "05 - Análise detalhada"
+  ],
+  "preservados": [
+    "IDs originais",
+    "consultas SQL",
+    "filtros",
+    "cálculos",
+    "visões Monetária e Qte SKU",
+    "estrutura dos demais módulos"
+  ],
+  "jsp_sha256": "58a598ecb130e81cedb6e7a2ba7a7c6a993899f8797513ee15061b09bddcf736"
+}

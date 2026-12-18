@@ -1,0 +1,12 @@
+R21 - ALTERAÇÃO PONTUAL DO LAYOUT DA COMPOSIÇÃO FINANCEIRA
+
+Base: pacote R9 funcional fornecido pelo usuário.
+
+Alterações exclusivas:
+1. Primeira linha de indicadores: Total dos Pedidos, Devolução, Peq Defeitos e Total Vendas.
+2. Grade desktop alterada para quatro colunas; em telas estreitas permanece uma coluna.
+3. Novo card Peq Defeitos calculado a partir dos itens informativos do grupo 4 (Q618), no mesmo recorte dimensional dos filtros e usando VLC + ST, seguindo a convenção usada pelo card Devolução.
+4. Quando a fonte/dimensões não estão conciliadas, o card exibe N/D; não transforma ausência de dados em zero.
+
+Preservado o restante do JSP, consultas, nomes, estrutura e arquivos do pacote R9. Nenhuma alteração de SQL foi feita.
+Validação realizada: ZIP íntegro, JSP e âncoras esperadas presentes. A execução final depende de homologação no Sankhya/Oracle.

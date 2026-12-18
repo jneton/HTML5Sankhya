@@ -1,0 +1,8 @@
+R12 - PADRONIZACAO VISUAL DOS BOTOES
+
+Base: R11 (mantem o Bloco 04 - Vendas por Familia x Tipologia restaurado e as duas visoes do Bloco 03).
+
+Ajuste: os botoes 'Visao Monetaria' e 'Visao Qte SKU' agora seguem o mesmo padrao visual dos botoes de navegacao exibidos em Acompanhamento Comercial: botao ativo azul-marinho (#1c5678) com texto branco; botoes inativos brancos com borda #cfdee9 e texto #31546e. Alinhamento a esquerda, cantos de 7px e tipografia 12px em negrito.
+
+Nenhuma consulta, regra de calculo, filtro, identificador de pagina ou funcionalidade dos blocos 03 e 04 foi intencionalmente alterada.
+Homologar no ambiente Sankhya antes de publicar em producao.

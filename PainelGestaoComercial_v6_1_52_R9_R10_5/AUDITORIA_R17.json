@@ -1,0 +1,28 @@
+{
+  "versao": "R17",
+  "base": "R16",
+  "objetivo": "Trocar a nomenclatura plural visível SKUs por PÇS/Peças",
+  "alteracoes_textuais": {
+    "SKUs comerciais": 3,
+    "existem SKUs com custo": 1,
+    "Qtd. SKUs": 4,
+    "SKUs cadastrados": 1,
+    "Inclui SKUs sem venda e inativos": 1,
+    "SKUs vendidos": 5,
+    "SKUs vendidos / total comercial": 0,
+    "SKUs distintos": 1,
+    "detalhar os SKUs": 1,
+    "<th>SKUs</th>": 1,
+    "<span>SKUs ": 1
+  },
+  "preservados": [
+    "consultas SQL",
+    "campos e identificadores técnicos",
+    "filtros",
+    "cálculos",
+    "cores e estilos",
+    "posicionamento dos botões",
+    "ordem e estrutura dos cinco blocos"
+  ],
+  "jsp_sha256": "5bd86239780c8dd756a36f880e5d63d95138bb55700048b2aafeda84f94afdaf"
+}

@@ -1,0 +1,14 @@
+R10.3 — CORREÇÃO DO BOTÃO TODOS NA CONSULTA POR CLIENTE
+Base: R10.2 — Cliente + Devoluções.
+
+- Sem filtro ativo, todos os clientes disponíveis aparecem marcados ao abrir o seletor.
+- O botão Todos seleciona todos os clientes disponíveis no recorte atual.
+- Ao aplicar todos, o filtro é limpo (state.focus='all'), sem serializar uma lista extensa
+  de CODPARC.
+- A seleção individual continua funcionando: desmarcar clientes e aplicar mantém somente
+  os CODPARC selecionados.
+- Limpar seleção continua limpando apenas a seleção em edição.
+
+As regras da Q46 e das devoluções comerciais do R10.2 foram preservadas.
+Validação: integridade do ZIP e conferência das alterações JavaScript. Execução final deve
+ser testada em homologação Sankhya.

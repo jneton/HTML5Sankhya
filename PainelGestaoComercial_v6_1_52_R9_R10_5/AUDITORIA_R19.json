@@ -1,0 +1,14 @@
+{
+  "versao": "R19",
+  "base": "R18",
+  "correcao": "haialaV6GerRep.style.display = 'block'",
+  "motivo": "Evitar que a regra CSS display:none volte a ocultar o bloco após o draw",
+  "preservados": [
+    "Visão Monetária e Visão Qte PÇS",
+    "nomenclatura PÇS",
+    "blocos 01 a 05 e sua ordem",
+    "consultas SQL, filtros e cálculos",
+    "layout e posicionamento de título e botões"
+  ],
+  "jsp_sha256": "44acf9d69e3c7534e56ab344e89efa402f593dd3e5ef223ed5ae60d822f43fe7"
+}
